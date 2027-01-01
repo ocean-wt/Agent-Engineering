@@ -9,6 +9,14 @@ class LoopTests(unittest.TestCase):
         self.assertEqual([r["op"] for r in log], ["read", "read", "finish"])
         self.assertEqual(log[-1]["total"], 20)
 
+    def test_variable_input(self):
+        for b in (0, 8, 13):
+            status, events = run(b_pages=b)
+            self.assertEqual(status, "done")
+            self.assertEqual(events[-1]["total"], 12 + b)
+        for bad in (True, -1, "13", None):
+            self.assertEqual(run(b_pages=bad)[0], "bad_data")
+
     def test_bound(self):
         self.assertEqual(run(budget=0), ("limit", []))
         self.assertEqual(run(budget=2)[0], "limit")

@@ -14,8 +14,8 @@ def decide(notes, mode):
     return {"op": "finish", "total": sum(notes.values())}
 
 
-def run(mode="normal", budget=3, policy=decide):
-    source = {"A": 12, "B": 8}
+def run(mode="normal", budget=3, policy=decide, *, b_pages=8):
+    source = {"A": 12, "B": b_pages}
     if mode == "dirty":
         source["B"] = "昨天的八页"
     notes, trace = {}, []
