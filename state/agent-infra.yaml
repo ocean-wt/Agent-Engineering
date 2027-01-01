@@ -1,10 +1,10 @@
 branch: feat/agent-infra
 directory: PA-Infrastructure
-chapters: ["47", "48"]
+chapters: ["47", "48", "49"]
 accepted_sample: "47"
-latest_lesson: "48"
-commit: "1f3ae83"
-component: labs/contexts.py
-tests: tests/test_contexts.py
+latest_lesson: "49"
+commit: "9cdb99a"
+component: labs/focus.py
+tests: tests/test_focus.py
 component_tests_passed: 5
-next_candidate: "49"
+next_candidate: "50"

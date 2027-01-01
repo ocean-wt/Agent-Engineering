@@ -129,6 +129,7 @@ for key, title in rows:
     require('class="tok-' in files[html], f"Missing highlighting in {key}")
 require(len(project_parts) == 3 and "\n\n\n".join(project_parts) + "\n" == files["report_demo.py"],
         "The three tutorial blocks must reproduce report_demo.py")
+require(state["published_chapters"] == list(published.values()), "Published chapter list mismatch")
 for track in state["tracks"]:
     item = data[f"state/{track}.yaml"]
     require(all(key in published.values() for key in item["chapters"]), track)

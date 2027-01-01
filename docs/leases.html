@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>33｜Worker 与工具编排，迟到的结果还能写回来吗 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把永久占用改成一份会到期的约定</a><a href="#s1">🔵 原理篇 · 从三个反例推出写入条件</a><a href="#s2">🟡 实践篇 · 用数字时钟复现一次接管</a><a href="#s3">🟠 进阶篇 · 对照成熟系统的续约失败处理</a><a href="#s4">🔴 架构篇 · 在真正保存结果的地方做条件更新</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" aria-current=page>33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a></div></nav></aside>
+    <article><div class="eyebrow">实验 14　/　Worker Lease　 ·　 CH.33</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 把永久占用改成一份会到期的约定</a><a href="#s1">🔵 原理篇 · 从三个反例推出写入条件</a><a href="#s2">🟡 实践篇 · 用数字时钟复现一次接管</a><a href="#s3">🟠 进阶篇 · 对照成熟系统的续约失败处理</a><a href="#s4">🔴 架构篇 · 在真正保存结果的地方做条件更新</a><a href="#s5">自测、面试与交付</a></details><h1>33｜Worker 与工具编排，迟到的结果还能写回来吗</h1>
+<blockquote>
+<p>A 领取报告后失去联系，系统把任务交给 B。B 正在处理时，A 突然返回了旧结果。谁有权把状态改成完成？</p>
+</blockquote>
+<p>先看 <a href="events.html">第 32 章</a>的事件序号，再区分本课的派发代次。实验用 Python 3.10+，虚拟时间由我们逐次给出，按非负、单调不减的整数秒推进。程序只模拟单个任务在一个权威调度方上的串行处理。</p>
+<h2 id="s0">🟢 基础篇 · 把永久占用改成一份会到期的约定</h2>
+<p>图书馆只剩一间讨论室。甲预约 9 点至 10 点，10 点开始乙接手。甲即使还拿着旧预约单，也不能凭它把乙的预约改掉。如果甲下周又订了一次，仅核对姓名同样不够，必须确认是哪一次预约。</p>
+<ul>
+<li><strong>租约 Lease</strong> 给执行者一段有限的处理资格，记录谁持有和何时到期。</li>
+<li><strong>续期 Renew</strong> 在原资格仍有效时延长使用时间。过期后需要重新领取。</li>
+<li><strong>代次 Epoch</strong> 是每次成功领取都增加的编号，用来区分同名 Worker 的不同执行尝试。</li>
+<li><strong>取消 Cancel</strong> 由控制方终止任务，阻止继续交付。已经在外部发生的动作还需要查回执。</li>
+</ul>
+<p>先拆开两个常混淆的问题。某个 Worker 没有发消息，可能在计算、暂停或失去网络。超时告诉调度器可以启动接管流程，却无法证明旧进程已经消失。<strong>要让接收端有能力拒收旧结果。</strong></p>
+<h3 id="part1">读懂这份任务卡</h3>
+<pre data-label="文本"><code class="language-text">任务 r1
+├─ state   ready 表示未进入终态，可能已经有人领取
+├─ owner   当前或最近一次的执行者
+├─ epoch   第几次成功领取
+├─ until   到达这个时刻即失效
+└─ result  通过写入条件后留下的结果
+</code></pre>
+<p>ready 在这个小模型中只表示未完成且未取消。还要看时间，才能判断是空闲还是在租。比如 owner 仍写着 A，until 是 5，当前已经到 6，A 的名字还在卡上，权限已经失效。</p>
+<h2 id="s1">🔵 原理篇 · 从三个反例推出写入条件</h2>
+<p>只记是否完成，A 能在 B 接手后抢先写入。再检查执行者姓名，若接手人也叫 A，旧消息仍会混进来。再检查代次，若旧租约刚到期却还没有新领取，代次尚未变化。最后还要检查当前时间。</p>
+<p>本实验以单个 Job 对象确定任务范围。给它的提交必须同时满足下面四项。</p>
+<pre data-label="文本"><code class="language-text">任务仍为 ready
+且 已经发过至少一张票
+且 (执行者, 代次) 等于当前记录
+且 权威时刻 &lt; 到期时刻
+</code></pre>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>时刻</th>
+<th>调度动作</th>
+<th>当前票与截止时刻</th>
+<th>验收结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>甲领取 5 秒</td>
+<td>A,1 到 5</td>
+<td>允许</td>
+</tr>
+<tr>
+<td>4</td>
+<td>乙想提前领取</td>
+<td>A,1 到 5</td>
+<td>拒绝</td>
+</tr>
+<tr>
+<td>5</td>
+<td>乙重新申请</td>
+<td>B,2 到 10</td>
+<td>允许</td>
+</tr>
+<tr>
+<td>6</td>
+<td>甲交付</td>
+<td>B,2 到 10</td>
+<td>旧代次被拒</td>
+</tr>
+<tr>
+<td>7</td>
+<td>乙交付</td>
+<td>状态变 done</td>
+<td>保存 new</td>
+</tr>
+<tr>
+<td>8</td>
+<td>乙再次交付</td>
+<td>done</td>
+<td>不覆盖第一次结果</td>
+</tr>
+</tbody>
+</table></div>
+<p>第 5 秒同时是旧资格的失效点和新资格的最早开始点。若旧判断用了小于等于，新判断又允许到点领取，同一边界时刻就可能产生互相矛盾的判断。</p>
+<h3 id="part2">续期多频繁</h3>
+<p>假设租约 12 秒，每隔 4 秒尝试续一次。上次成功在第 0 秒，下次正常发起时间为第 4 秒，到期前还剩 8 秒。若进程暂停 5 秒，再遇 3 秒通信延迟，确认恰好在 12 秒才到，按照严格小于的规则已经太晚。更短间隔增加余量，也增加调度方压力。例如持续有 1200 个执行者，每 4 秒一次，均匀摊开约每秒 300 次，改成每 2 秒就变成 600 次。实际峰值还受集中唤醒和重试影响。</p>
+<section id="lab" data-lab="leases"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>领取</span><span data-node="1"><i>2</i>续期</span><span data-node="2"><i>3</i>回写</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 用数字时钟复现一次接管</h2>
+<p>在仓库根目录执行。无需真的拔网线或结束进程，传入的 now 就是这次调用在实验时间轴上的位置。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/leases.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span>test_leases.py<span class="tok-w"> </span>-v
+</code></pre>
+<p>应依次看到 False、True、done new。第一行只说明旧提交没有被接纳，无法证明 A 没有执行过工具。第二行确认新提交被接收。最后一行再核对保存下来的内容。</p>
+<p>把下面一行放进终端。A 没有续期，B 也没有接管，A 在恰好第 5 秒交付。结果仍应为 False。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;from labs.leases import Job; j=Job(); a=j.claim(&#39;A&#39;,0); print(j.finish(a,5,&#39;late&#39;))&quot;</span>
+</code></pre>
+<p>若把交付时间换成 4，同一个案例就返回 True。每次命令都创建一个新对象，避免上一次的 done 影响比较。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–10 行 · 用类描述一份有状态的任务</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Job</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">epoch</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">owner</span><span class="tok-p">:</span> <span class="tok-nb">str</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;&quot;</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">until</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">state</span><span class="tok-p">:</span> <span class="tok-nb">str</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;ready&quot;</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">result</span><span class="tok-p">:</span> <span class="tok-nb">str</span> <span class="tok-o">|</span> <span class="tok-kc">None</span> <span class="tok-o">=</span> <span class="tok-kc">None</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　dataclass 会根据声明的字段生成初始化方法，减少重复赋值。</li>
+<li><strong>4–5 行</strong>　class 描述一类对象，Job() 才创建一份新的任务记录。前面的装饰器让 Python 帮我们处理声明。</li>
+<li><strong>6–8 行</strong>　初始代次和到期时刻是零，持有人为空字符串。还没发出的票不能通过校验。</li>
+<li><strong>9–10 行</strong>　任务尚未进入终态。str 与 None 之间的竖线表示结果可以是文字或暂时没有值。类型标注本身不会自动检查参数。</li>
+</ul>
+<h4>第 12–19 行 · 领取时只改变一份记录</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">claim</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">,</span> <span class="tok-n">ttl</span><span class="tok-o">=</span><span class="tok-mi">5</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">worker</span> <span class="tok-ow">or</span> <span class="tok-n">ttl</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;bad lease&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">if</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;ready&quot;</span> <span class="tok-ow">or</span> <span class="tok-n">now</span> <span class="tok-o">&lt;</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>            <span class="tok-k">raise</span> <span class="tok-ne">RuntimeError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unavailable&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">epoch</span> <span class="tok-o">+=</span> <span class="tok-mi">1</span>
+</span></span><span data-line="18"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">owner</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span> <span class="tok-o">=</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-n">now</span> <span class="tok-o">+</span> <span class="tok-n">ttl</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">return</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">epoch</span>
+</span></span></code></pre>
+<ul>
+<li><strong>12 行</strong>　self 指当前 Job 实例。ttl 是本次资格的持续秒数，省略时使用 5。</li>
+<li><strong>13–16 行</strong>　不接受空持有人和非正期限。已经完成、已取消或还有有效持有人时拒绝再次领取。</li>
+<li><strong>17–18 行</strong>　每次领取都增加代次，写下持有人和新截止时刻。调用方不选择代次。</li>
+<li><strong>19 行</strong>　返回二元组作为本次票据。真实服务还需绑定任务、租户以及受信任的身份，这张票自身没有身份验证能力。</li>
+</ul>
+<h4>第 21–29 行 · 在同一个地方定义资格</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">valid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">return</span> <span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;ready&quot;</span> <span class="tok-ow">and</span> <span class="tok-n">now</span> <span class="tok-o">&lt;</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span>
+</span></span><span data-line="23"><span>                <span class="tok-ow">and</span> <span class="tok-n">ticket</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">owner</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">epoch</span><span class="tok-p">)</span> <span class="tok-ow">and</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">epoch</span> <span class="tok-o">&gt;</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>
+</span></span><span data-line="25"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">renew</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">,</span> <span class="tok-n">ttl</span><span class="tok-o">=</span><span class="tok-mi">5</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">if</span> <span class="tok-n">ttl</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">valid</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>            <span class="tok-k">return</span> <span class="tok-kc">False</span>
+</span></span><span data-line="28"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span> <span class="tok-o">=</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span><span class="tok-p">,</span> <span class="tok-n">now</span> <span class="tok-o">+</span> <span class="tok-n">ttl</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">return</span> <span class="tok-kc">True</span>
+</span></span></code></pre>
+<ul>
+<li><strong>21–23 行</strong>　四个判断缺一不可。and 只在前面的判断通过后才继续比较。</li>
+<li><strong>25–27 行</strong>　续期使用与提交相同的有效性判断。不能用续期把一张已经失效的票救活。</li>
+<li><strong>28–29 行</strong>　取原截止和本次计算截止中的较大者，较短的新期限不会意外缩短原资格。返回 True 表示请求已接受。</li>
+</ul>
+<h4>第 31–39 行 · 工具结果何时能进入状态</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="31"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">finish</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">,</span> <span class="tok-n">value</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">valid</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">return</span> <span class="tok-kc">False</span>
+</span></span><span data-line="34"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">=</span> <span class="tok-n">value</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span>
+</span></span><span data-line="35"><span>        <span class="tok-k">return</span> <span class="tok-kc">True</span>
+</span></span><span data-line="36"><span>
+</span></span><span data-line="37"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">cancel</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="38"><span>        <span class="tok-k">if</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="39"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;cancelled&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>31–33 行</strong>　结果先留在参数 value 中。校验不通过就返回 False，保留原记录。</li>
+<li><strong>34–35 行</strong>　在单线程顺序演示里写入内容并改成 done。这行 Python 赋值不提供数据库事务保证。</li>
+<li><strong>37–39 行</strong>　取消只改变还没结束的任务。完成后再取消不会撤掉结果，若确实需要撤回应另外建补偿操作。</li>
+</ul>
+<h4>第 42–48 行 · 故意交错两次执行</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="42"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="43"><span>    <span class="tok-n">job</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+</span></span><span data-line="44"><span>    <span class="tok-n">old</span> <span class="tok-o">=</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="45"><span>    <span class="tok-n">new</span> <span class="tok-o">=</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="46"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">old</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">,</span> <span class="tok-s2">&quot;old&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="47"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">new</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">,</span> <span class="tok-s2">&quot;new&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="48"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">result</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>42–45 行</strong>　创建一份工作，先让 A 领取，再让 B 在首个到期时刻接手。两个变量都保留，便于复现旧消息。</li>
+<li><strong>46–47 行</strong>　先交旧结果再交新结果，能验证失去资格时即使还没有新结果也会被拒绝。</li>
+<li><strong>48 行</strong>　同时看终态和内容，避免只测布尔值却漏掉错误写入。</li>
+</ul>
+<h3 id="project">项目练习 · 把耗时工具放在两次资格检查中间</h3>
+<p>新建 <code>my_worker.py</code>，执行 <code>python -B my_worker.py</code>。这里用非常短的格式转换模拟工具，真正关心的是工具执行期间调度方的状态有没有变化。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.leases</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Job</span>
+
+<span class="tok-n">job</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+<span class="tok-n">ticket</span> <span class="tok-o">=</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">valid</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+<span class="tok-n">output</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;pages=25&quot;</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-p">()</span>
+<span class="tok-k">assert</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">renew</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">until</span><span class="tok-p">)</span>
+<span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">cancel</span><span class="tok-p">()</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">,</span> <span class="tok-n">output</span><span class="tok-p">),</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">result</span><span class="tok-p">)</span>
+</code></pre>
+<p>第一次看到 8 和 False cancelled None。尽管续期成功且第 6 秒尚未到期，取消已经使资格失效。只删掉练习文件中的 <code>job.cancel()</code> 再运行，观察结果变为 True done PAGES=25。最后保留取消语句，将它移动到成功提交之后，此时取消无法撤回已完成的业务结果。</p>
+<p>新手常问，既然提交时还要检查，为什么派发前也要检查？前一次可以避免已经取消的任务继续浪费成本，后一次防止执行过程中发生的变化污染记录。</p>
+<h2 id="s3">🟠 进阶篇 · 对照成熟系统的续约失败处理</h2>
+<p>打开 <a href="https://github.com/kubernetes/client-go/blob/0d554618e21a4605cafd4264a685b916d2c024e9/tools/leaderelection/leaderelection.go#L17-L27">Kubernetes client-go v0.32.0 选主实现 17–27 行</a>。文件开头明确说明选主本身无法保证只有一个客户端仍在扮演领导者。这也是为什么我们要单独讨论写入方如何排除旧持有人。该库还有关于本地时间观察的说明，不能把不同机器的时钟读数直接当成本课的统一时间轴。</p>
+<p>跟到 <a href="https://github.com/kubernetes/client-go/blob/0d554618e21a4605cafd4264a685b916d2c024e9/tools/leaderelection/leaderelection.go#L278-L305">278–305 行</a>。在续约期限内按照重试周期尝试更新，成功则结束这一轮，失败后记录状态并发出取消信号。只有配置允许时才尝试主动释放。发送取消信号和所有旧工具调用都已停止之间仍有时间差。这是对照阅读，实验没有部署 Kubernetes。</p>
+<p>用 <code>python -B -m pdb labs/leases.py</code>，输入 <code>b 32</code>、<code>c</code>、<code>p ticket</code>、<code>p (self.owner,self.epoch,self.until,now)</code>。第一次应看到 A,1 与 B,2,10,6。再按 <code>c</code>，检查第二次提交的票。若出现错误放行，先核对任务标识、代次和权威时刻，再检查是否有绕过条件的直接赋值。</p>
+<h2 id="s4">🔴 架构篇 · 在真正保存结果的地方做条件更新</h2>
+<p>多进程系统里，先读数据库、在 Python 中判断、再无条件写回，会留下竞争窗口。检查通过后别人可能已经接手。把判断和写入合为同一条带条件的更新，下面是关系库中的示意。假设调用方已核验身份，截止时间与当前时间来自同一个权威时钟。</p>
+<pre data-label="SQL"><code class="language-sql"><span class="tok-k">UPDATE</span><span class="tok-w"> </span><span class="tok-n">jobs</span>
+<span class="tok-k">SET</span><span class="tok-w"> </span><span class="tok-k">state</span><span class="tok-w"> </span><span class="tok-o">=</span><span class="tok-w"> </span><span class="tok-s1">&#39;done&#39;</span><span class="tok-p">,</span><span class="tok-w"> </span><span class="tok-k">result</span><span class="tok-w"> </span><span class="tok-o">=</span><span class="tok-w"> </span><span class="tok-p">:</span><span class="tok-k">result</span>
+<span class="tok-k">WHERE</span><span class="tok-w"> </span><span class="tok-n">task_id</span><span class="tok-w"> </span><span class="tok-o">=</span><span class="tok-w"> </span><span class="tok-p">:</span><span class="tok-n">task</span><span class="tok-w"> </span><span class="tok-k">AND</span><span class="tok-w"> </span><span class="tok-k">state</span><span class="tok-w"> </span><span class="tok-o">=</span><span class="tok-w"> </span><span class="tok-s1">&#39;ready&#39;</span>
+<span class="tok-w">  </span><span class="tok-k">AND</span><span class="tok-w"> </span><span class="tok-k">owner</span><span class="tok-w"> </span><span class="tok-o">=</span><span class="tok-w"> </span><span class="tok-p">:</span><span class="tok-n">worker</span><span class="tok-w"> </span><span class="tok-k">AND</span><span class="tok-w"> </span><span class="tok-n">epoch</span><span class="tok-w"> </span><span class="tok-o">=</span><span class="tok-w"> </span><span class="tok-p">:</span><span class="tok-n">epoch</span>
+<span class="tok-w">  </span><span class="tok-k">AND</span><span class="tok-w"> </span><span class="tok-n">lease_until</span><span class="tok-w"> </span><span class="tok-o">&gt;</span><span class="tok-w"> </span><span class="tok-p">:</span><span class="tok-n">trusted_now</span>
+</code></pre>
+<p>要求 task_id 唯一，提交成功且影响一行后才确认接收。影响零行可能是取消、过期、已提交或编号写错，先查权威状态。领取、续期、取消同样需要受条件保护，重启后代次不能回到旧值。</p>
+<p>如果工具已经发出了邮件，本地拒绝晚到的结果不会收回邮件。外部效果需要稳定的业务幂等键和回执核对。让工具平台按业务动作查账，无法确认就转人工。回滚新调度器时先停止新派发，保留已经写入的代次和回执，避免让旧票重新有效。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　任务号、事件序号与领取代次各指什么？</li>
+<li><strong>L2</strong>　A 在 0 领取，3 秒续期 5 秒，8 秒提交能否通过？</li>
+<li><strong>L3</strong>　让同名 A 重新领取，验证第一次的票已失效。</li>
+<li><strong>L4</strong>　面试追问，为什么只在调用工具前检查资格仍会写错结果？</li>
+<li><strong>L5</strong>　把本实验搬到多进程数据库，哪些操作需要原子条件？</li>
+</ul>
+<p><a href="leases-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Job</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">epoch</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">owner</span><span class="tok-p">:</span> <span class="tok-nb">str</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;&quot;</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">until</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">state</span><span class="tok-p">:</span> <span class="tok-nb">str</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;ready&quot;</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">result</span><span class="tok-p">:</span> <span class="tok-nb">str</span> <span class="tok-o">|</span> <span class="tok-kc">None</span> <span class="tok-o">=</span> <span class="tok-kc">None</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">claim</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">,</span> <span class="tok-n">ttl</span><span class="tok-o">=</span><span class="tok-mi">5</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">worker</span> <span class="tok-ow">or</span> <span class="tok-n">ttl</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;bad lease&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">if</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;ready&quot;</span> <span class="tok-ow">or</span> <span class="tok-n">now</span> <span class="tok-o">&lt;</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>            <span class="tok-k">raise</span> <span class="tok-ne">RuntimeError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unavailable&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">epoch</span> <span class="tok-o">+=</span> <span class="tok-mi">1</span>
+</span></span><span data-line="18"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">owner</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span> <span class="tok-o">=</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-n">now</span> <span class="tok-o">+</span> <span class="tok-n">ttl</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">return</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">epoch</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">valid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">return</span> <span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;ready&quot;</span> <span class="tok-ow">and</span> <span class="tok-n">now</span> <span class="tok-o">&lt;</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span>
+</span></span><span data-line="23"><span>                <span class="tok-ow">and</span> <span class="tok-n">ticket</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">owner</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">epoch</span><span class="tok-p">)</span> <span class="tok-ow">and</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">epoch</span> <span class="tok-o">&gt;</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>
+</span></span><span data-line="25"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">renew</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">,</span> <span class="tok-n">ttl</span><span class="tok-o">=</span><span class="tok-mi">5</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">if</span> <span class="tok-n">ttl</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">valid</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>            <span class="tok-k">return</span> <span class="tok-kc">False</span>
+</span></span><span data-line="28"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span> <span class="tok-o">=</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">until</span><span class="tok-p">,</span> <span class="tok-n">now</span> <span class="tok-o">+</span> <span class="tok-n">ttl</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">return</span> <span class="tok-kc">True</span>
+</span></span><span data-line="30"><span>
+</span></span><span data-line="31"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">finish</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">,</span> <span class="tok-n">value</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">valid</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">return</span> <span class="tok-kc">False</span>
+</span></span><span data-line="34"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">=</span> <span class="tok-n">value</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span>
+</span></span><span data-line="35"><span>        <span class="tok-k">return</span> <span class="tok-kc">True</span>
+</span></span><span data-line="36"><span>
+</span></span><span data-line="37"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">cancel</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="38"><span>        <span class="tok-k">if</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="39"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;cancelled&quot;</span>
+</span></span><span data-line="40"><span>
+</span></span><span data-line="41"><span>
+</span></span><span data-line="42"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="43"><span>    <span class="tok-n">job</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+</span></span><span data-line="44"><span>    <span class="tok-n">old</span> <span class="tok-o">=</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="45"><span>    <span class="tok-n">new</span> <span class="tok-o">=</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="46"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">old</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">,</span> <span class="tok-s2">&quot;old&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="47"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">new</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">,</span> <span class="tok-s2">&quot;new&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="48"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">result</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.leases</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Job</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">LeaseTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_boundary</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-n">j</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+</span></span><span data-line="8"><span>        <span class="tok-n">a</span> <span class="tok-o">=</span> <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;a&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">RuntimeError</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>            <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;b&quot;</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-s2">&quot;late&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;b&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">,</span> <span class="tok-s2">&quot;old&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertTrue</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">,</span> <span class="tok-s2">&quot;new&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-s2">&quot;again&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="16"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-s2">&quot;new&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_same_worker_new_epoch</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-n">j</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;a&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">second</span> <span class="tok-o">=</span> <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;a&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertNotEqual</span><span class="tok-p">(</span><span class="tok-n">first</span><span class="tok-p">,</span> <span class="tok-n">second</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">renew</span><span class="tok-p">(</span><span class="tok-n">first</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertTrue</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">second</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">,</span> <span class="tok-s2">&quot;ok&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_renew</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">j</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+</span></span><span data-line="28"><span>        <span class="tok-n">a</span> <span class="tok-o">=</span> <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;a&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertTrue</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">renew</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">))</span>
+</span></span><span data-line="30"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">until</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">)</span>
+</span></span><span data-line="31"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">renew</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">))</span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_cancel</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>        <span class="tok-n">j</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+</span></span><span data-line="35"><span>        <span class="tok-n">ticket</span> <span class="tok-o">=</span> <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;a&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>        <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">cancel</span><span class="tok-p">()</span>
+</span></span><span data-line="37"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">renew</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span><span data-line="38"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">ticket</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;old&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="39"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">RuntimeError</span><span class="tok-p">):</span>
+</span></span><span data-line="40"><span>            <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;b&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="41"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertIsNone</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">result</span><span class="tok-p">)</span>
+</span></span><span data-line="42"><span>
+</span></span><span data-line="43"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_terminal_and_bad_lease</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="44"><span>        <span class="tok-n">j</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+</span></span><span data-line="45"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="46"><span>            <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;a&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-n">ttl</span><span class="tok-o">=</span><span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="47"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertTrue</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;a&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">),</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="48"><span>        <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">cancel</span><span class="tok-p">()</span>
+</span></span><span data-line="49"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="50"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">RuntimeError</span><span class="tok-p">):</span>
+</span></span><span data-line="51"><span>            <span class="tok-n">j</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;b&quot;</span><span class="tok-p">,</span> <span class="tok-mi">9</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="focus.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

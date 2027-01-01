@@ -42,3 +42,14 @@
 在 GitHub 检索并比较了 [Pygments](https://github.com/pygments/pygments/tree/cfca62e6e95136e48a255e8cbffb0bbe1d98456c) 和 [Shiki](https://github.com/shikijs/shiki)。现有站点用 Python 构建，因此采用 Pygments 2.19.2 在构建期标注词法类型，保留原文、行号与离线复制。读者浏览时无需加载第三方脚本。
 
 配色参照 VS Code 的 [Dark 基础色](https://github.com/microsoft/vscode/blob/19202fa5a840df09446f3f1804fb5ecf3e6a9d9e/extensions/theme-defaults/themes/dark_vs.json)和 [Dark+ 扩展色](https://github.com/microsoft/vscode/blob/19202fa5a840df09446f3f1804fb5ecf3e6a9d9e/extensions/theme-defaults/themes/dark_plus.json)。代码区使用 `#1E1E1E` 和 `#D4D4D4`，词法着色与编辑器的语言服务可能有差异。
+
+## Phase 5 第二批 · 版本、队列与执行边界
+
+本批在 GitHub 检索了 Worktree 管理、任务队列、租约和移动自动化实现。读者需要能在本机观察状态如何变化。下面区分亲手运行的组件和只做源码对照的项目。
+
+| 问题 | 参考实现与选择 | 怎样核对 |
+| --- | --- | --- |
+| 第 03 章如何保存三个版本 | [Worktrunk](https://github.com/max-sixty/worktrunk) 能简化工作树管理。为让读者看到分支与暂存区的关系，直接调用 [Git 2.53.0](https://github.com/git/git/blob/67ad42147a7acc2af6074753ebd03d904476118f/builtin/worktree.c#L506-L532) | 临时仓库真实提交，分别用 git show 读取三个分支。另以工作树练习观察独立的修改 |
+| 第 04、05、16 章如何观察排队和并发 | 比较 [MRQ](https://github.com/pricingassistant/mrq) 和标准库。单机实验复用 CPython 3.12.7 的 [deque](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Modules/_collectionsmodule.c#L259-L291)、[asyncio](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/asyncio/tasks.py#L653-L667) 和 heapq，省去外部队列服务 | 真实运行去重与协程取消。参照[优先队列](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/asyncio/queues.py#L218-L231)，用虚拟时间比较两种调度策略 |
+| 第 33 章租约能保证什么 | [client-go v0.32.0](https://github.com/kubernetes/client-go/blob/0d554618e21a4605cafd4264a685b916d2c024e9/tools/leaderelection/leaderelection.go#L17-L27) 说明了选主与阻止旧持有者写入之间的差距 | 静态阅读选主实现，在单进程模型里增加代次检查。未启动 Kubernetes 或并发数据库事务 |
+| 第 49 章如何定位输入目标 | [Appium](https://github.com/appium/appium) 的 [Python 客户端](https://github.com/appium/python-client/blob/cb98fffbdaf1cd987df2dc7077323cffe59d7b56/appium/webdriver/extensions/context.py#L23-L62) 提供上下文读写接口 | 静态阅读接口，用虚构界面快照额外核对窗口、焦点和确认。没有连接手机或向桌面发送按键 |

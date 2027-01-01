@@ -120,7 +120,7 @@ pre:has([data-line]){font-size:.9rem}
 [data-line]{display:grid;grid-template-columns:3.8ch minmax(0,1fr);white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.65em}
 [data-line]>span{min-width:0}
 [data-line]::before{padding-right:.5ch;margin-right:.6ch}
-pre:has(.language-bash),pre:has(.language-sql),pre:has(.language-python){white-space:pre-wrap;overflow-wrap:anywhere}
+pre:has(.language-bash),pre:has(.language-powershell),pre:has(.language-sql),pre:has(.language-python){white-space:pre-wrap;overflow-wrap:anywhere}
 .brand{font-size:1.04rem}
 .bar nav{gap:1.2rem}
 search{order:4;width:100%}

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>16｜Worker 与并发调度，为什么平均等待缩短了，最后却更晚收工 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 任务可以开始，不代表现在有空位</a><a href="#s1">🔵 原理篇 · 先问清楚你想优化哪个时间</a><a href="#s2">🟡 实践篇 · 用同一批输入公平地比较两种策略</a><a href="#s3">🟠 进阶篇 · 两个队列为什么都需要</a><a href="#s4">🔴 架构篇 · 防止一直有人插队</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" aria-current=page>16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a></div></nav></aside>
+    <article><div class="eyebrow">实验 13　/　Scheduling　 ·　 CH.16</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 任务可以开始，不代表现在有空位</a><a href="#s1">🔵 原理篇 · 先问清楚你想优化哪个时间</a><a href="#s2">🟡 实践篇 · 用同一批输入公平地比较两种策略</a><a href="#s3">🟠 进阶篇 · 两个队列为什么都需要</a><a href="#s4">🔴 架构篇 · 防止一直有人插队</a><a href="#s5">自测、面试与交付</a></details><h1>16｜Worker 与并发调度，为什么平均等待缩短了，最后却更晚收工</h1>
+<blockquote>
+<p>同一批四份报告，同样两名执行者。换个顺序，平均排队从 3.25 秒降到 0.5 秒，最后交付时间却从第 8 秒变成第 9 秒。算错了吗？</p>
+</blockquote>
+<p>先读 <a href="planning.html">第 15 章</a>的就绪条件。实验用 Python 3.10+ 标准库，以虚拟秒推演安排，不会真的等待 9 秒。目标是交付一张能复算、能查并发上限、能看出谁一直在等的调度表。</p>
+<h2 id="s0">🟢 基础篇 · 任务可以开始，不代表现在有空位</h2>
+<p>两名校对员共用一个待办箱。每人一次只能读一份，读到一半不能换手。前台来了一份新报告，资料齐了，却只能先把它放进箱子。资料齐全解决的是依赖问题，有没有手去做解决的是资源问题。</p>
+<p><strong>Worker</strong> 是执行任务的单元，可能是进程、线程，也可能是持续从队列领取任务的协程。这里把一个同时处理一项工作的名额称为槽位（slot）。配额是可使用的名额或资源上限。两个名额不必等于两台机器。</p>
+<p><strong>调度器</strong>在等待中的任务里选一个，同时决定把它交给谁。<strong>先到先服务</strong>（FIFO）按入队顺序选择。<strong>短任务优先</strong>先挑预计用时更少的工作。两者都必须遵守同一个上限。</p>
+<h3 id="part1">拿两张纸当作两名 Worker</h3>
+<p>假定 A、B、C、D 在第 0 秒依次入队，用时分别是 8、6、1、1 秒。耗时已知，任务相互独立，不计切换成本。把两张纸的空闲时间都写成 0。每取出一项，选择空闲时间较早的纸，记下开工时间，再把纸上的数字加上任务耗时。并列时先用编号小的纸。</p>
+<pre data-label="文本"><code class="language-text">时间     0       1       6       7       8       9
+FIFO     Worker 0  A [0,8)
+         Worker 1  B [0,6) → C [6,7) → D [7,8)
+短优先   Worker 0  C [0,1) → B [1,7)
+         Worker 1  D [0,1) → A [1,9)
+</code></pre>
+<p>区间 [0,6) 表示从 0 开始，到 6 时已经释放。B 刚结束的第 6 秒可以马上让 C 使用这个位置，不会多算一个同时在做的任务。</p>
+<h2 id="s1">🔵 原理篇 · 先问清楚你想优化哪个时间</h2>
+<p>每项工作的等待时间等于开始时刻减去到达时刻。完成时间等于开始时刻加上服务时长。本例所有到达时刻都为 0，所以开始时刻恰好等于等待时间。若需求变成陆续到达，直接用开始时刻就错了。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th>FIFO</th>
+<th>短任务优先</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按 A、B、C、D 列出等待秒数</td>
+<td>0、0、6、7</td>
+<td>1、1、0、0</td>
+</tr>
+<tr>
+<td>平均等待</td>
+<td>13 ÷ 4 = 3.25 秒</td>
+<td>2 ÷ 4 = 0.5 秒</td>
+</tr>
+<tr>
+<td>最大等待</td>
+<td>D 等 7 秒</td>
+<td>A 和 B 各等 1 秒</td>
+</tr>
+<tr>
+<td>全部交付</td>
+<td>max(8,6,7,8) = 8 秒</td>
+<td>max(9,7,1,1) = 9 秒</td>
+</tr>
+</tbody>
+</table></div>
+<p>把工作总量加起来是 16 个执行者秒。每秒最多消化 2 个执行者秒，故至少需要 8 秒。再多执行者也不能把最长的单个任务 A 缩到 8 秒以内。一般下界是 <code>max(总工作量 / 槽位数, 最长单项耗时)</code>。FIFO 在这组数据恰好碰到下界。短任务优先把 A 推迟到第 1 秒，A 最早只能在第 9 秒完成。</p>
+<h3 id="part2">如何知道有没有人等得太久</h3>
+<p>在某一时刻 t，先排除已经开始的任务。若还有人在排队，最老等待时长为 t 减去队列中最早的到达时刻。第 6.5 秒，FIFO 里 D 仍在排队，已经等 6.5 秒。短优先的队列已经空了。监控里可以约定空队列报 0，并同时显示队列长度。这个瞬时值和历史上等待最久的已开工任务是两个指标。</p>
+<section id="lab" data-lab="scheduler"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>入队</span><span data-node="1"><i>2</i>派发</span><span data-node="2"><i>3</i>统计</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 用同一批输入公平地比较两种策略</h2>
+<p>在仓库根目录执行这两行。先试着遮住输出，手写第一个结束的任务和它让出的名额。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/scheduler.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span>test_scheduler.py<span class="tok-w"> </span>-v
+</code></pre>
+<pre data-label="文本"><code class="language-text">fifo [(&#x27;A&#x27;, 0, 0, 8), (&#x27;B&#x27;, 1, 0, 6), (&#x27;C&#x27;, 1, 6, 7), (&#x27;D&#x27;, 1, 7, 8)]
+short [(&#x27;C&#x27;, 0, 0, 1), (&#x27;D&#x27;, 1, 0, 1), (&#x27;B&#x27;, 0, 1, 7), (&#x27;A&#x27;, 1, 1, 9)]
+</code></pre>
+<p>每个括号是任务名、执行者编号、开始时刻、结束时刻。先看 FIFO 的 C。它的编号是 1，说明复用了 B 刚释放的位置。表里按派发次序排列，看最后一行不一定能找到最晚结束时间，必须对结束列取最大值。</p>
+<p>把槽位改成 0，执行 <code>python -B -c &quot;from labs.scheduler import schedule; print(schedule([('A', 8)], 0))&quot;</code>。应收到 bad configuration。若希望暂停接单，应在运行时设置暂停状态，不能让一个永远无空位的计划伪装成有效配置。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–8 行 · 保留原始到达顺序</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">heapq</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">heappop</span><span class="tok-p">,</span> <span class="tok-n">heappush</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">schedule</span><span class="tok-p">(</span><span class="tok-n">jobs</span><span class="tok-p">,</span> <span class="tok-n">slots</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-s2">&quot;fifo&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">slots</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">slots</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span> <span class="tok-ow">or</span> <span class="tok-n">policy</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;fifo&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;bad configuration&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">waiting</span> <span class="tok-o">=</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">jobs</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">seen</span> <span class="tok-o">=</span> <span class="tok-nb">set</span><span class="tok-p">()</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　heapq 提供最小堆。先想象一个能很快取出最小值的盒子，内部并没有把所有值完全排好。</li>
+<li><strong>4–6 行</strong>　默认两个名额，先到先服务。配置错误在开始前拒绝，特别要排除会被当成 1 的 True。</li>
+<li><strong>7–8 行</strong>　复制出自己的待排列表，避免排序改变调用者的原始顺序。集合用来辨认重复任务。</li>
+</ul>
+<h4>第 9–15 行 · 先选下一项做什么</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="9"><span>    <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">duration</span> <span class="tok-ow">in</span> <span class="tok-n">waiting</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">if</span> <span class="tok-n">name</span> <span class="tok-ow">in</span> <span class="tok-n">seen</span> <span class="tok-ow">or</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">duration</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">duration</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;bad job&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">seen</span><span class="tok-o">.</span><span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">if</span> <span class="tok-n">policy</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">waiting</span><span class="tok-o">.</span><span class="tok-n">sort</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-o">=</span><span class="tok-k">lambda</span> <span class="tok-n">job</span><span class="tok-p">:</span> <span class="tok-n">job</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">])</span>
+</span></span><span data-line="15"><span>    <span class="tok-n">busy</span><span class="tok-p">,</span> <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">[],</span> <span class="tok-p">[]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>9–12 行</strong>　要求每条记录给出唯一名字和正整数时长。重复编号或非正时长会使比较结果失真。</li>
+<li><strong>13–14 行</strong>　lambda 只取一对数据的第 2 项作为排序依据。Python 的稳定排序使等长的 C 仍排在 D 前。</li>
+<li><strong>15 行</strong>　busy 维护各执行者何时有空，trace 保留完整历史。只看 busy 无法恢复所有排队经历。</li>
+</ul>
+<h4>第 16–24 行 · 再选把它交给谁</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="16"><span>    <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">duration</span> <span class="tok-ow">in</span> <span class="tok-n">waiting</span><span class="tok-p">:</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">if</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">busy</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-n">slots</span><span class="tok-p">:</span>
+</span></span><span data-line="18"><span>            <span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">worker</span> <span class="tok-o">=</span> <span class="tok-n">heappop</span><span class="tok-p">(</span><span class="tok-n">busy</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>            <span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">worker</span> <span class="tok-o">=</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">busy</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">end</span> <span class="tok-o">=</span> <span class="tok-n">start</span> <span class="tok-o">+</span> <span class="tok-n">duration</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">heappush</span><span class="tok-p">(</span><span class="tok-n">busy</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">end</span><span class="tok-p">,</span> <span class="tok-n">worker</span><span class="tok-p">))</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">end</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">return</span> <span class="tok-n">trace</span>
+</span></span></code></pre>
+<ul>
+<li><strong>16–18 行</strong>　每轮取一项。名额已全分配时，弹出最早空闲的一对值。元组按结束时间再按编号比较。</li>
+<li><strong>19–20 行</strong>　还有新名额就从第 0 秒开始，暂用当前堆长度给它编号。本实验没有动态增减执行者。</li>
+<li><strong>21–22 行</strong>　计算本任务结束时刻并放回堆。取出再放回只更新一个名额，不会把并发上限越用越大。</li>
+<li><strong>23–24 行</strong>　调度记录中同时保留开始与结束。所有任务分配完，返回整个时间表。</li>
+</ul>
+<h4>第 27–30 行 · 控制变量</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="27"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>    <span class="tok-n">jobs</span> <span class="tok-o">=</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;D&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)]</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">for</span> <span class="tok-n">policy</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;fifo&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="30"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">policy</span><span class="tok-p">,</span> <span class="tok-n">schedule</span><span class="tok-p">(</span><span class="tok-n">jobs</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-n">policy</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>27–28 行</strong>　直接执行时创建四份工作。耗时为假设的整数秒。</li>
+<li><strong>29–30 行</strong>　两轮传同一份原始数据，只改变选择策略。看见 short 的输出时原始列表仍以 A 开头。</li>
+</ul>
+<h3 id="project">项目练习 · 加一个能解释决策的指标函数</h3>
+<p>新建 <code>my_schedule.py</code>，在终端运行 <code>python -B my_schedule.py</code>。这里有一个故意偏向短任务的条件。先算一遍再改掉条件。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.scheduler</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">schedule</span>
+
+<span class="tok-n">jobs</span> <span class="tok-o">=</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;D&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)]</span>
+<span class="tok-k">for</span> <span class="tok-n">policy</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;fifo&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">):</span>
+    <span class="tok-n">rows</span> <span class="tok-o">=</span> <span class="tok-n">schedule</span><span class="tok-p">(</span><span class="tok-n">jobs</span><span class="tok-p">,</span> <span class="tok-n">slots</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-n">policy</span><span class="tok-p">)</span>
+    <span class="tok-n">waits</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">r</span><span class="tok-p">[</span><span class="tok-mi">2</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">r</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span><span class="tok-p">]</span>
+    <span class="tok-n">finish</span> <span class="tok-o">=</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-n">r</span><span class="tok-p">[</span><span class="tok-mi">3</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">r</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span><span class="tok-p">)</span>
+    <span class="tok-n">oldest</span> <span class="tok-o">=</span> <span class="tok-nb">max</span><span class="tok-p">((</span><span class="tok-mf">6.5</span> <span class="tok-k">for</span> <span class="tok-n">r</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span> <span class="tok-k">if</span> <span class="tok-n">r</span><span class="tok-p">[</span><span class="tok-mi">2</span><span class="tok-p">]</span> <span class="tok-o">&gt;</span> <span class="tok-mf">6.5</span><span class="tok-p">),</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-mi">0</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">policy</span><span class="tok-p">,</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">waits</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">waits</span><span class="tok-p">),</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-n">waits</span><span class="tok-p">),</span> <span class="tok-n">finish</span><span class="tok-p">,</span> <span class="tok-n">oldest</span><span class="tok-p">)</span>
+</code></pre>
+<p>会看到 <code>fifo 3.25 7 8 6.5</code> 和 <code>short 0.5 1 9 0</code>。这里取第 6.5 秒的快照，只要尚有任务没开始，它就从第 0 秒等了 6.5 秒。换成 0.5 秒，两边都还有人等。挑某一个时刻截图不能证明一整天的公平性。</p>
+<p>把 slots 改成 1。两种策略都要 16 秒完成，短优先下 A 要等 8 秒。若用户要求 A 在第 10 秒前交付，这一次应该选哪种策略？把 A 的完成时刻单独打印出来核对。</p>
+<h2 id="s3">🟠 进阶篇 · 两个队列为什么都需要</h2>
+<p>读 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/asyncio/queues.py#L47-L64">CPython 3.12.7 的 asyncio 队列 47–64 行</a>。默认队列用 append 放入、popleft 取出。唤醒等待者还要跳过已结束的等待对象。任务排队顺序和谁在等着领取，是两份不同的信息。</p>
+<p>再到 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/asyncio/queues.py#L218-L231">218–231 行</a>，优先队列换成 heappush 和 heappop。我们把这种结构用于管理执行者下一次空闲的时间。若给任务用优先队列，建议存放优先级、入队序号和任务体。相同优先级用序号决定先后，避免比较不可排序的任务对象。</p>
+<p>运行 <code>python -B -m pdb labs/scheduler.py</code>，依次输入 <code>b 18</code>、<code>c</code>、<code>p busy</code>、<code>p name</code>、<code>n</code>、<code>p (start, worker)</code>。第一次到这里要派 C，弹出的应是 (6, 1)。不要为了查看最小值在调试器里执行 heappop，它会真的拿走名额。看 <code>busy[0]</code> 即可。</p>
+<p>若有 n 个任务、k 个名额，每次维护堆的工作量随 log k 增长。短优先还要为初始排序付出约 n log n 的比较开销。实际等待常常远大于这点调度成本，但在海量极短任务下要测量。</p>
+<h2 id="s4">🔴 架构篇 · 防止一直有人插队</h2>
+<p>这个离线模型知道所有时长。真实系统只能预测长度，而且可能每秒都有新短任务。如果每逢有空位都挑刚来的短任务，一个长任务可能始终无法开始，这叫饥饿。可以为等待超过阈值的工作提升优先级，或给不同用户分别设并发上限。上限和保底名额要分清，限制某人最多用两个位置并不保证他总能拿到一个。</p>
+<p>上线前按同一段历史到达流重放，分用户比较最长等待、超时比例、有效完成数与总时长。若平均等待降了，重要任务却频繁超时，就保留原来的并发上限并回退选择策略。正在执行的任务继续受已有租约约束，避免切换时重复派发。下一章工程练习可接着读 <a href="leases.html">第 33 章</a>。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　已经就绪的任务为什么还会排队？</li>
+<li><strong>L2</strong>　两个槽位处理 8、6、1、1 秒任务，短优先下 A 何时结束？</li>
+<li><strong>L3</strong>　将短任务优先改成最长优先，比较收工时间。</li>
+<li><strong>L4</strong>　面试追问，快照里的最老等待为 0，能否证明没有慢任务？</li>
+<li><strong>L5</strong>　给同时服务交互请求和批处理的系统制定一条防饥饿规则。</li>
+</ul>
+<p><a href="scheduler-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">heapq</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">heappop</span><span class="tok-p">,</span> <span class="tok-n">heappush</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">schedule</span><span class="tok-p">(</span><span class="tok-n">jobs</span><span class="tok-p">,</span> <span class="tok-n">slots</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-s2">&quot;fifo&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">slots</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">slots</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span> <span class="tok-ow">or</span> <span class="tok-n">policy</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;fifo&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;bad configuration&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">waiting</span> <span class="tok-o">=</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">jobs</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">seen</span> <span class="tok-o">=</span> <span class="tok-nb">set</span><span class="tok-p">()</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">duration</span> <span class="tok-ow">in</span> <span class="tok-n">waiting</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">if</span> <span class="tok-n">name</span> <span class="tok-ow">in</span> <span class="tok-n">seen</span> <span class="tok-ow">or</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">duration</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">duration</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;bad job&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">seen</span><span class="tok-o">.</span><span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">if</span> <span class="tok-n">policy</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">waiting</span><span class="tok-o">.</span><span class="tok-n">sort</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-o">=</span><span class="tok-k">lambda</span> <span class="tok-n">job</span><span class="tok-p">:</span> <span class="tok-n">job</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">])</span>
+</span></span><span data-line="15"><span>    <span class="tok-n">busy</span><span class="tok-p">,</span> <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">[],</span> <span class="tok-p">[]</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">duration</span> <span class="tok-ow">in</span> <span class="tok-n">waiting</span><span class="tok-p">:</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">if</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">busy</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-n">slots</span><span class="tok-p">:</span>
+</span></span><span data-line="18"><span>            <span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">worker</span> <span class="tok-o">=</span> <span class="tok-n">heappop</span><span class="tok-p">(</span><span class="tok-n">busy</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>            <span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">worker</span> <span class="tok-o">=</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">busy</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">end</span> <span class="tok-o">=</span> <span class="tok-n">start</span> <span class="tok-o">+</span> <span class="tok-n">duration</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">heappush</span><span class="tok-p">(</span><span class="tok-n">busy</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">end</span><span class="tok-p">,</span> <span class="tok-n">worker</span><span class="tok-p">))</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">end</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">return</span> <span class="tok-n">trace</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>
+</span></span><span data-line="27"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>    <span class="tok-n">jobs</span> <span class="tok-o">=</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;D&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)]</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">for</span> <span class="tok-n">policy</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;fifo&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="30"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">policy</span><span class="tok-p">,</span> <span class="tok-n">schedule</span><span class="tok-p">(</span><span class="tok-n">jobs</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-n">policy</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.scheduler</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">schedule</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">SchedulerTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">jobs</span> <span class="tok-o">=</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;D&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)]</span>
+</span></span><span data-line="7"><span>
+</span></span><span data-line="8"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_fifo</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">schedule</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">jobs</span><span class="tok-p">),</span> <span class="tok-p">[</span>
+</span></span><span data-line="10"><span>            <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;D&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">)])</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_short_first</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">rows</span> <span class="tok-o">=</span> <span class="tok-n">schedule</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">jobs</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-s2">&quot;short&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">([</span><span class="tok-n">r</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">r</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;D&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-n">r</span><span class="tok-p">[</span><span class="tok-mi">3</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">r</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span><span class="tok-p">),</span> <span class="tok-mi">9</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">jobs</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">))</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_worker_limit</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">for</span> <span class="tok-n">slots</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>            <span class="tok-n">rows</span> <span class="tok-o">=</span> <span class="tok-n">schedule</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">jobs</span><span class="tok-p">,</span> <span class="tok-n">slots</span><span class="tok-o">=</span><span class="tok-n">slots</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>            <span class="tok-k">for</span> <span class="tok-n">t</span> <span class="tok-ow">in</span> <span class="tok-nb">range</span><span class="tok-p">(</span><span class="tok-mi">17</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>                <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertLessEqual</span><span class="tok-p">(</span><span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">&lt;=</span> <span class="tok-n">t</span> <span class="tok-o">&lt;</span> <span class="tok-n">b</span> <span class="tok-k">for</span> <span class="tok-n">_</span><span class="tok-p">,</span> <span class="tok-n">_</span><span class="tok-p">,</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span><span class="tok-p">),</span> <span class="tok-n">slots</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">end</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span><span class="tok-p">:</span>
+</span></span><span data-line="24"><span>                <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertLess</span><span class="tok-p">(</span><span class="tok-n">worker</span><span class="tok-p">,</span> <span class="tok-n">slots</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>                <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">end</span> <span class="tok-o">-</span> <span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">jobs</span><span class="tok-p">)[</span><span class="tok-n">name</span><span class="tok-p">])</span>
+</span></span><span data-line="26"><span>
+</span></span><span data-line="27"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_empty_and_invalid_jobs</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="28"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">schedule</span><span class="tok-p">([]),</span> <span class="tok-p">[])</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">for</span> <span class="tok-n">jobs</span> <span class="tok-ow">in</span> <span class="tok-p">[[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)],</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">)],</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">)]]:</span>
+</span></span><span data-line="30"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>                <span class="tok-n">schedule</span><span class="tok-p">(</span><span class="tok-n">jobs</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_configuration</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>        <span class="tok-k">for</span> <span class="tok-n">bad</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="35"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="36"><span>                <span class="tok-n">schedule</span><span class="tok-p">([],</span> <span class="tok-n">slots</span><span class="tok-o">=</span><span class="tok-n">bad</span><span class="tok-p">)</span>
+</span></span><span data-line="37"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="38"><span>            <span class="tok-n">schedule</span><span class="tok-p">([],</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-s2">&quot;missing&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="leases.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

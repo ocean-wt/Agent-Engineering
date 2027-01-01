@@ -7,7 +7,7 @@ from pathlib import Path
 from markdown_it import MarkdownIt
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
-from pygments.lexers import BashLexer, PythonLexer, SqlLexer
+from pygments.lexers import BashLexer, PowerShellLexer, PythonLexer, SqlLexer
 
 root = Path(__file__).resolve().parents[1]
 out = root / "docs"
@@ -18,12 +18,18 @@ lessons = {
     "process": ("00", "Process", "计算机和进程", "程序结束后，为什么还能读到刚才的结果？", "01"),
     "paths": ("01", "Working Directory", "Linux 与路径", "同一个程序，换个目录为什么读到了另一份资料？", "02"),
     "records": ("02", "Python", "Python 基础", "从文件读出 12 和 8，为什么相加会得到 128？", "03"),
-    "loop": ("14", "Agent Loop", "任务循环", "读完两份报告，助手才可以提交合计。", "04"),
-    "recovery": ("31", "Harness Core", "断点恢复", "在两次写入之间中断，查明草稿是否已保存。", "05"),
-    "sandbox": ("47", "Sandbox", "沙箱执行", "给任务独立的工作目录，让卡住的程序按时退出。", "06"),
-    "planning": ("15", "Task Graph", "规划与任务图", "两份资料并行读取，怎样保证到齐后才汇总？", "07"),
-    "events": ("32", "Event Replay", "会话与事件系统", "先收到第 3 条消息，怎么补回缺少的第 2 条？", "08"),
-    "contexts": ("48", "Browser Context", "云端浏览器", "在本机完成浏览器实验，验证两份草稿互不可见。", "09"),
+    "versions": ("03", "Git & GitHub", "Git 与 GitHub", "两个分支都改了同一份报告，原稿还在吗？", "04"),
+    "backlog": ("04", "Queue & Set", "数据结构与算法", "同一项工作出现两次，怎样去重又保留先后顺序？", "05"),
+    "concurrency": ("05", "Async I/O", "并发基础", "三份资料一起读，先完成的就要排在前面吗？", "06"),
+    "loop": ("14", "Agent Loop", "任务循环", "读完两份报告，助手才可以提交合计。", "07"),
+    "recovery": ("31", "Harness Core", "断点恢复", "在两次写入之间中断，查明草稿是否已保存。", "08"),
+    "sandbox": ("47", "Sandbox", "沙箱执行", "给任务独立的工作目录，让卡住的程序按时退出。", "09"),
+    "planning": ("15", "Task Graph", "规划与任务图", "两份资料并行读取，怎样保证到齐后才汇总？", "10"),
+    "events": ("32", "Event Replay", "会话与事件系统", "先收到第 3 条消息，怎么补回缺少的第 2 条？", "11"),
+    "contexts": ("48", "Browser Context", "云端浏览器", "在本机完成浏览器实验，验证两份草稿互不可见。", "12"),
+    "scheduler": ("16", "Scheduling", "Worker 与并发调度", "先做短任务，为什么最后交稿反而晚了？", "13"),
+    "leases": ("33", "Worker Lease", "Worker 与工具编排", "已经换人接手，迟到的结果还能写进草稿吗？", "14"),
+    "focus": ("49", "Input Focus", "虚拟桌面与移动环境", "准备填标题时弹出新窗口，助手该在哪里停下？", "15"),
 }
 report = ("loop", "recovery", "sandbox")
 pages = {"project/CURRICULUM.md": "map", "project/RESEARCH.md": "research"}
@@ -60,7 +66,10 @@ def diagram(k):
              "sandbox": ["分配", "执行", "清理"],
              "process": ["启动", "退出", "重读"], "paths": ["定位", "拼接", "读取"],
              "records": ["检查", "登记", "求和"], "planning": ["建图", "就绪", "汇合"],
-             "events": ["登记", "补齐", "回放"], "contexts": ["创建", "验证", "回收"]}[k]
+             "events": ["登记", "补齐", "回放"], "contexts": ["创建", "验证", "回收"],
+             "versions": ["暂存", "提交", "核对"], "backlog": ["去重", "出队", "完成"],
+             "concurrency": ["启动", "等待", "收尾"], "scheduler": ["入队", "派发", "统计"],
+             "leases": ["领取", "续期", "回写"], "focus": ["定位", "比对", "决策"]}[k]
     return '<div class="path">' + "".join(
         f'<span data-node="{i}"><i>{i+1}</i>{name}</span>' for i, name in enumerate(names)
     ) + '</div>'
@@ -73,15 +82,17 @@ for k, (ch, en, title, desc, num) in lessons.items():
     <p>{desc}</p><span class="go">阅读与实验　→</span></a>"""
 groups = [
     ("01", "从零开始", "打开终端，读写文件，学会校验数据", ("process", "paths", "records")),
-    ("02", "做一个报告助手", "核验、保存、预览，串起一个完整程序", report),
-    ("03", "深入三个工程专题", "从依赖、顺序和隔离入手排查故障", ("planning", "events", "contexts")),
+    ("02", "学会协作与并发", "保存版本，管理待办，让独立的等待重叠", ("versions", "backlog", "concurrency")),
+    ("03", "做一个报告助手", "核验、保存、预览，串起一个完整程序", report),
+    ("04", "深入三个工程专题", "从依赖、顺序和隔离入手排查故障", ("planning", "events", "contexts")),
+    ("05", "给任务分配执行者", "比较调度顺序，检查回写资格和输入焦点", ("scheduler", "leases", "focus")),
 ]
 catalog = "".join(
     f'<section class="course-group"><div class="titleline"><h2>{number}　{title}</h2>'
     f'<span>{hint}</span></div><div class="cards">{"".join(cards[k] for k in keys)}</div></section>'
     for number, title, hint, keys in groups)
 write("index", "首页", f"""<div class="home"><section class="hero">
-<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 已上线 9 章</div>
+<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 已上线 {len(lessons)} 章</div>
 <h1>从一次任务读懂<br>个人智能体<span>。</span></h1>
 <p>从第一次打开终端，到写出能恢复的报告助手。<br>用两份虚构的资料，学会验证、恢复和隔离。</p>
 <a class="primary" href="process.html">从第 00 章开始　 ↗</a> <a class="secondary" href="map.html">查看五卷目录 →</a></div>
@@ -99,7 +110,7 @@ write("index", "首页", f"""<div class="home"><section class="hero">
 <text x="382" y="168" font-size="14" fill="#653c25" text-anchor="middle">总页数</text></svg></figure></section>
 {catalog}</div>""")
 
-lexers = {"python": PythonLexer, "bash": BashLexer, "sql": SqlLexer}
+lexers = {"python": PythonLexer, "bash": BashLexer, "powershell": PowerShellLexer, "sql": SqlLexer}
 formatter = HtmlFormatter(nowrap=True, classprefix="tok-")
 
 
@@ -116,7 +127,7 @@ def code_block(code, language, first=None):
         rows = markup.splitlines(keepends=True)
         markup = "".join(f'<span data-line="{n}"><span>{row}</span></span>'
                          for n, row in enumerate(rows, first))
-    label = {"python": "Python", "bash": "终端", "sql": "SQL", "text": "文本"}[language]
+    label = {"python": "Python", "bash": "终端", "powershell": "PowerShell", "sql": "SQL", "text": "文本"}[language]
     return (f'<pre data-label="{label}"><code class="language-{language}">'
             f'{markup}</code></pre>\n')
 

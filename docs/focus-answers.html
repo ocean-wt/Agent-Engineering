@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 49 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1 · 解释</a><a href="#s1">L2 · 推导</a><a href="#s2">L3 · 动手</a><a href="#s3">L4 · 排错</a><a href="#s4">L5 · 设计</a><a href="#s5">独立核对程序</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" aria-current=page>49　虚拟桌面与移动环境</a></div></nav></aside>
+    <article><h1>第 49 章参考答案</h1>
+<h2 id="s0">L1 · 解释</h2>
+<p>可见描述画面，焦点描述接收输入的位置。同一可见窗口里也有多个控件。</p>
+<h2 id="s1">L2 · 推导</h2>
+<p>其他条件成立时先返回 pause: window，版本比较发生在焦点之前。恢复版本后仍需重新检查焦点。</p>
+<h2 id="s2">L3 · 动手</h2>
+<p>用 replace 只改 generation。相同设备名称无法证明分配资格连续，预期暂停并核实设备。</p>
+<h2 id="s3">L4 · 排错</h2>
+<p>不能。上下文只能说明驱动当前指向哪一类界面，无法单独证明前台窗口、业务版本、目标控件和授权都匹配。</p>
+<h2 id="s4">L5 · 设计</h2>
+<p>若控制方能证明尚未派发，显示未执行并等待重查。已派发却没有回执时记录未知，按业务任务号核对或让用户接管，暂停重试。</p>
+<h2 id="s5">独立核对程序</h2>
+<p>把下面的代码保存为仓库根目录的 <code>check_focus.py</code>，执行 <code>python -B check_focus.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">replace</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.focus</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">View</span><span class="tok-p">,</span> <span class="tok-n">decide</span>
+
+<span class="tok-n">v</span> <span class="tok-o">=</span> <span class="tok-n">View</span><span class="tok-p">(</span><span class="tok-s2">&quot;lab&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;notes&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;native&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;title&quot;</span><span class="tok-p">)</span>
+<span class="tok-k">for</span> <span class="tok-n">change</span> <span class="tok-ow">in</span> <span class="tok-p">({</span><span class="tok-s2">&quot;generation&quot;</span><span class="tok-p">:</span> <span class="tok-mi">2</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;revision&quot;</span><span class="tok-p">:</span> <span class="tok-mi">3</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;focus&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;body&quot;</span><span class="tok-p">}):</span>
+    <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-n">replace</span><span class="tok-p">(</span><span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-o">**</span><span class="tok-n">change</span><span class="tok-p">),</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-n">result</span><span class="tok-o">.</span><span class="tok-n">startswith</span><span class="tok-p">(</span><span class="tok-s2">&quot;pause:&quot;</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;would type&quot;</span>
+</code></pre>
+<p>三个变化分别得到 device、window、focus 暂停原因。末尾的成功对照防止“全部拒绝”也被误判为正确。</p>
+<p><a href="focus.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

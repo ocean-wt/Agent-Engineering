@@ -1,10 +1,10 @@
 branch: feat/pa-platform
 directory: PA-System-Architecture
-chapters: ["31", "32"]
+chapters: ["31", "32", "33"]
 accepted_sample: "31"
-latest_lesson: "32"
-commit: "2077f5c"
-component: labs/events.py
-tests: tests/test_events.py
+latest_lesson: "33"
+commit: "5595845"
+component: labs/leases.py
+tests: tests/test_leases.py
 component_tests_passed: 5
-next_candidate: "33"
+next_candidate: "34"

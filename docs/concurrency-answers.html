@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 05 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1 · 解释</a><a href="#s1">L2 · 推导</a><a href="#s2">L3 · 动手</a><a href="#s3">L4 · 排错</a><a href="#s4">L5 · 设计</a><a href="#s5">独立核对程序</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" aria-current=page>05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a></div></nav></aside>
+    <article><h1>第 05 章参考答案</h1>
+<h2 id="s0">L1 · 解释</h2>
+<p>一个人可以交替照看多杯茶，两个人能同时搅拌两杯茶。实验中 <code>gather</code> 按输入位置收集成功结果，完成顺序由实际运行过程决定。</p>
+<h2 id="s1">L2 · 推导</h2>
+<p>三条通道取最大值 4 秒。两条先跑 4 和 2，第 2 秒启动 3，第 5 秒全部完成。假设无排队外开销。</p>
+<h2 id="s2">L3 · 动手</h2>
+<p>见核对程序。分别检查返回值、开始集合和每项的清理计数，不对实际耗时做精确断言。</p>
+<h2 id="s3">L4 · 排错</h2>
+<p>核对取消请求、子任务收到取消、资源清理、调用者等待结束四个事件。检查是否有阻塞线程或已发出的远端操作，未核实前显示正在停止或结果待核对。</p>
+<h2 id="s4">L5 · 设计</h2>
+<p>使用任务组管理三次读取，普通异常时取消其余任务，并在退出任务组后处理异常。只有三份都成功且校验通过才生成最终报告，单独记录已发生的外部操作。</p>
+<h2 id="s5">独立核对程序</h2>
+<p>把下面的代码保存为仓库根目录的 <code>check_concurrency.py</code>，执行 <code>python -B check_concurrency.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">asyncio</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.concurrency</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">cancel_one</span><span class="tok-p">,</span> <span class="tok-n">run</span>
+
+<span class="tok-n">expected</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">]</span>
+<span class="tok-n">names</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-n">_</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">({</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.02</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.01</span><span class="tok-p">}))</span>
+<span class="tok-k">assert</span> <span class="tok-n">names</span> <span class="tok-o">==</span> <span class="tok-n">expected</span>
+<span class="tok-k">assert</span> <span class="tok-p">{</span><span class="tok-n">k</span> <span class="tok-k">for</span> <span class="tok-n">op</span><span class="tok-p">,</span> <span class="tok-n">k</span> <span class="tok-ow">in</span> <span class="tok-n">trace</span> <span class="tok-k">if</span> <span class="tok-n">op</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;start&quot;</span><span class="tok-p">}</span> <span class="tok-o">==</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-p">)</span>
+<span class="tok-k">for</span> <span class="tok-n">k</span> <span class="tok-ow">in</span> <span class="tok-n">names</span><span class="tok-p">:</span>
+    <span class="tok-k">assert</span> <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">count</span><span class="tok-p">((</span><span class="tok-s2">&quot;cleanup&quot;</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">))</span> <span class="tok-o">==</span> <span class="tok-mi">1</span>
+<span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">cancel_one</span><span class="tok-p">())</span>
+<span class="tok-k">assert</span> <span class="tok-p">[</span><span class="tok-n">op</span> <span class="tok-k">for</span> <span class="tok-n">op</span><span class="tok-p">,</span> <span class="tok-n">_</span> <span class="tok-ow">in</span> <span class="tok-n">events</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-p">[</span><span class="tok-s2">&quot;start&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;cancel&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;cleanup&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;joined&quot;</span><span class="tok-p">]</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">names</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">)</span>
+</code></pre>
+<p>若答案顺序正确却没有清理事件，先检查 <code>finally</code>。若只有取消请求记录，检查调用者是否真正等待了任务结束。</p>
+<p><a href="concurrency.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

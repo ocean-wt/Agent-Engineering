@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>05｜并发基础 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 一个人能同时等三杯茶吗</a><a href="#s1">🔵 原理篇 · 先算必须等多久</a><a href="#s2">🟡 实践篇 · 分别打印排版顺序和完成顺序</a><a href="#s3">🟠 进阶篇 · 为什么加了 async 还是卡住</a><a href="#s4">🔴 架构篇 · 选择执行方式，定义停止的含义</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" aria-current=page>05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a></div></nav></aside>
+    <article><div class="eyebrow">实验 06　/　Async I/O　 ·　 CH.05</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 一个人能同时等三杯茶吗</a><a href="#s1">🔵 原理篇 · 先算必须等多久</a><a href="#s2">🟡 实践篇 · 分别打印排版顺序和完成顺序</a><a href="#s3">🟠 进阶篇 · 为什么加了 async 还是卡住</a><a href="#s4">🔴 架构篇 · 选择执行方式，定义停止的含义</a><a href="#s5">自测、面试与交付</a></details><h1>05｜并发基础</h1>
+<p>报告助手需要三份互不依赖的资料。A 等 300 毫秒，B 等 100 毫秒，C 等 200 毫秒。小林要求报告按 A、B、C 排版，等到一半还可能点击停止。你会让谁先开始？在什么时刻才敢告诉他“已停止”？</p>
+<p>先修第 02 章的列表、字典和异常处理。使用 Python 3.12 标准库，计时器模拟等待，不访问网络。完成后你能画出执行时间线，用事件证明三次读取发生重叠，并验证停止后资源得到清理。</p>
+<h2 id="s0">🟢 基础篇 · 一个人能同时等三杯茶吗</h2>
+<p>把热水倒进第一只杯子，等茶叶泡开，再碰第二只杯子，这是串行。依次注水后分别按时取出茶包，这个人仍只有一双手，却可以同时等三杯茶。能重叠的是浸泡时间。若每杯都得不停搅拌，只有一双手就会遇到新的瓶颈。</p>
+<p>把茶杯换成三个读取请求。发请求和处理响应需要 CPU，等待响应期间 CPU 可以去处理别的事情。多个任务在同一段时间内都有进展叫<strong>并发</strong>。两个核心在同一时刻分别执行计算叫<strong>并行</strong>。读者要的排序约束落在排版这一步，因此可以先发出三个请求，再按原顺序组装。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>在程序里承担什么职责</th>
+<th>怎么认出来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>协程</td>
+<td>保存可以暂停和继续的执行过程</td>
+<td>调用 <code>async def</code> 函数得到协程对象</td>
+</tr>
+<tr>
+<td>任务 Task</td>
+<td>驱动协程，记录运行、完成或取消</td>
+<td><code>create_task</code> 返回可等待的任务</td>
+</tr>
+<tr>
+<td>事件循环</td>
+<td>安排就绪任务继续执行，等候计时器或 I/O</td>
+<td>本章用 <code>asyncio.run</code> 管理一次循环的生命周期</td>
+</tr>
+<tr>
+<td>等待点</td>
+<td>等结果，未就绪时有机会交出控制权</td>
+<td><code>await</code> 后面跟可等待对象</td>
+</tr>
+</tbody>
+</table></div>
+<p>只写 <code>read(&quot;A&quot;, .3, [])</code> 会得到一个尚未运行的协程。直接 <code>await read(...)</code> 会等它返回才能继续下一行。要让三次读取重叠，先把三项都交给调度器。</p>
+<h2 id="s1">🔵 原理篇 · 先算必须等多久</h2>
+<p>假设三份资料从零时刻可读，等待时间固定，有三个可用连接，忽略创建任务、解析和排版时间。串行的结束时间是 300 + 100 + 200 = 600 毫秒。并发时，缺任何一份都不能交稿，所以最早交稿时间至少是三者最大值 300 毫秒。三项同时开始时恰好能达到这个下界，理想加速比为 600 ÷ 300 = 2。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>时间（毫秒）</th>
+<th>串行方案</th>
+<th>并发方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>开始 A</td>
+<td>依次启动 A、B、C</td>
+</tr>
+<tr>
+<td>100</td>
+<td>等 A</td>
+<td>B 返回，存入第 2 个位置</td>
+</tr>
+<tr>
+<td>200</td>
+<td>等 A</td>
+<td>C 返回，存入第 3 个位置</td>
+</tr>
+<tr>
+<td>300</td>
+<td>A 返回，启动 B</td>
+<td>A 补齐第 1 个位置，可以排版</td>
+</tr>
+<tr>
+<td>400</td>
+<td>B 返回，启动 C</td>
+<td>已交稿</td>
+</tr>
+<tr>
+<td>600</td>
+<td>C 返回，可以排版</td>
+<td>已交稿</td>
+</tr>
+</tbody>
+</table></div>
+<p>事件循环在一个线程里一次运行一个任务。A 执行到需要等待的计时器时挂起，B 才有机会执行。计时器到期后，循环把相应工作安排到就绪队列里，前面的工作处理完才能继续。已完成的对象可能让 <code>await</code> 直接返回。因此看见这个关键字还不足以证明任务发生了切换。</p>
+<p><strong>推翻一个假设。</strong> 如果 C 的地址要从 A 的结果里解析，A → C 这条依赖链至少需要 500 毫秒。此时 B 可以和 A 一起开始。即使再买十个连接，也不能提前知道 C 的地址。第 15 章会把这种约束画成任务图。</p>
+<section id="lab" data-lab="concurrency"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>启动</span><span data-node="1"><i>2</i>等待</span><span data-node="2"><i>3</i>收尾</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 分别打印排版顺序和完成顺序</h2>
+<p>从仓库根目录运行，先遮住后两行输出，预测第二列和最后的四个事件。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/concurrency.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_concurrency.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>一次本地实测如下。第一列是交给报告的结果，第二列只保留完成事件，第三列是本次测到的秒数。</p>
+<pre data-label="文本"><code class="language-text">[&#x27;A&#x27;, &#x27;B&#x27;, &#x27;C&#x27;] [&#x27;A&#x27;, &#x27;B&#x27;, &#x27;C&#x27;] 0.631
+[&#x27;A&#x27;, &#x27;B&#x27;, &#x27;C&#x27;] [&#x27;B&#x27;, &#x27;C&#x27;, &#x27;A&#x27;] 0.3
+[(&#x27;start&#x27;, &#x27;A&#x27;), (&#x27;cancel&#x27;, &#x27;A&#x27;), (&#x27;cleanup&#x27;, &#x27;A&#x27;), (&#x27;joined&#x27;, &#x27;A&#x27;)]
+</code></pre>
+<p>计时器精度、其他进程和系统负载都会影响读数。不要把 0.300 秒或 B 最先回来写成接口承诺。程序用 <code>cleanup</code> 记录走到了清理位置，实际打开文件时仍需在此处关闭它。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–2 行 · 引入调度与计时</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">asyncio</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">time</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">perf_counter</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　导入标准库事件循环和任务接口。</li>
+<li><strong>2 行</strong>　用差值测量经过的时间，保留等待消耗的时间。</li>
+</ul>
+<h4>第 5–15 行 · 给一次读取留下证据</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="5"><span><span class="tok-k">async</span> <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">read</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">delay</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;start&quot;</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">))</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>        <span class="tok-k">await</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">sleep</span><span class="tok-p">(</span><span class="tok-n">delay</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">))</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">return</span> <span class="tok-n">name</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">except</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">CancelledError</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;cancel&quot;</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">))</span>
+</span></span><span data-line="13"><span>        <span class="tok-k">raise</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">finally</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;cleanup&quot;</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>5–6 行</strong>　每项收到名字、等待秒数和同一份事件列表。记录开始说明协程已经获得执行机会。</li>
+<li><strong>7–8 行</strong>　把可能被取消的等待放进保护范围，交出控制权。</li>
+<li><strong>9–10 行</strong>　正常返回前登记完成。用名字充当资料，方便跟踪结果位置。</li>
+<li><strong>11–13 行</strong>　在取消路径记录收到请求，再用裸 <code>raise</code> 继续向外传递原异常，避免把取消当作成功。</li>
+<li><strong>14–15 行</strong>　正常返回和取消都会经过 <code>finally</code>。测试要数每个名字的清理次数。</li>
+</ul>
+<h4>第 18–28 行 · 只改变发起读取的方式</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="18"><span><span class="tok-k">async</span> <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">run</span><span class="tok-p">(</span><span class="tok-n">delays</span><span class="tok-p">,</span> <span class="tok-n">parallel</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>    <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="20"><span>    <span class="tok-n">start</span> <span class="tok-o">=</span> <span class="tok-n">perf_counter</span><span class="tok-p">()</span>
+</span></span><span data-line="21"><span>    <span class="tok-k">if</span> <span class="tok-n">parallel</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">results</span> <span class="tok-o">=</span> <span class="tok-k">await</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">gather</span><span class="tok-p">(</span>
+</span></span><span data-line="23"><span>            <span class="tok-o">*</span><span class="tok-p">(</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-n">delays</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">()))</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">results</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">for</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-n">delays</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">():</span>
+</span></span><span data-line="27"><span>            <span class="tok-n">results</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-k">await</span> <span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>    <span class="tok-k">return</span> <span class="tok-n">results</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-n">perf_counter</span><span class="tok-p">()</span> <span class="tok-o">-</span> <span class="tok-n">start</span>
+</span></span></code></pre>
+<ul>
+<li><strong>18–20 行</strong>　每轮新建事件列表，记录起点。参数 <code>parallel</code> 在这里选择协程并发模式，整个实验只用一个事件循环线程。</li>
+<li><strong>21–23 行</strong>　按字典插入顺序生成协程。星号把它们展开为独立参数。<code>gather</code> 调度它们，成功时按传参顺序交回列表。</li>
+<li><strong>24–27 行</strong>　对照组在循环内部等待单项结果。A 未返回时，还没有开始 B。</li>
+<li><strong>28 行</strong>　返回结果、轨迹和耗时，三者分别回答排版、执行和性能问题。</li>
+</ul>
+<h4>第 31–40 行 · 等到子任务确实退出</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="31"><span><span class="tok-k">async</span> <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">cancel_one</span><span class="tok-p">():</span>
+</span></span><span data-line="32"><span>    <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="33"><span>    <span class="tok-n">task</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">create_task</span><span class="tok-p">(</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">))</span>
+</span></span><span data-line="34"><span>    <span class="tok-k">await</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">sleep</span><span class="tok-p">(</span><span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>    <span class="tok-n">task</span><span class="tok-o">.</span><span class="tok-n">cancel</span><span class="tok-p">()</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>        <span class="tok-k">await</span> <span class="tok-n">task</span>
+</span></span><span data-line="38"><span>    <span class="tok-k">except</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">CancelledError</span><span class="tok-p">:</span>
+</span></span><span data-line="39"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;joined&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="40"><span>    <span class="tok-k">return</span> <span class="tok-n">trace</span>
+</span></span></code></pre>
+<ul>
+<li><strong>31–33 行</strong>　创建一个原本要等 60 秒的读取，留下能取消它的句柄。</li>
+<li><strong>34 行</strong>　主动让出一次运行机会。在本例的默认调度条件下，A 得以进入等待。生产代码可用 <code>asyncio.Event</code> 显式通知已就绪。</li>
+<li><strong>35 行</strong>　发出取消请求，此时不能宣称清理已完成。</li>
+<li><strong>36–39 行</strong>　等待子任务退出，看到它传播的取消异常才登记 <code>joined</code>。这里的调用者主动取消了自己创建的孩子。</li>
+<li><strong>40 行</strong>　把证据交给外层测试。</li>
+</ul>
+<h4>第 43–47 行 · 解读打印结果</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="43"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="44"><span>    <span class="tok-k">for</span> <span class="tok-n">parallel</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="45"><span>        <span class="tok-n">names</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">seconds</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">({</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.3</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;C&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.2</span><span class="tok-p">},</span> <span class="tok-n">parallel</span><span class="tok-p">))</span>
+</span></span><span data-line="46"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">names</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-n">k</span> <span class="tok-k">for</span> <span class="tok-n">event</span><span class="tok-p">,</span> <span class="tok-n">k</span> <span class="tok-ow">in</span> <span class="tok-n">events</span> <span class="tok-k">if</span> <span class="tok-n">event</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">],</span> <span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">seconds</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">))</span>
+</span></span><span data-line="47"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">cancel_one</span><span class="tok-p">()))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>43 行</strong>　导入模块时跳过演示，便于测试复用函数。</li>
+<li><strong>44–45 行</strong>　同一组输入分别执行串行和并发，计时区间在 <code>run</code> 内部。</li>
+<li><strong>46 行</strong>　从轨迹筛出 <code>done</code>，与返回列表并排比较。只对显示的秒数取整到三位小数。</li>
+<li><strong>47 行</strong>　单独运行停止实验，查看清理和确认的先后关系。</li>
+</ul>
+<h3 id="project">项目练习 · 在三次读取之间放一把放大镜</h3>
+<p>在仓库根目录保存为 <code>observe.py</code>，执行 <code>python -B observe.py</code>。把等待都改为零，看看还能不能从轨迹分辨两种方案。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">asyncio</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.concurrency</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">run</span>
+
+<span class="tok-k">for</span> <span class="tok-n">mode</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+    <span class="tok-n">names</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-n">_</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-nb">dict</span><span class="tok-o">.</span><span class="tok-n">fromkeys</span><span class="tok-p">(</span><span class="tok-s2">&quot;ABC&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">),</span> <span class="tok-n">mode</span><span class="tok-p">))</span>
+    <span class="tok-n">first_done</span> <span class="tok-o">=</span> <span class="tok-nb">next</span><span class="tok-p">(</span><span class="tok-n">i</span> <span class="tok-k">for</span> <span class="tok-n">i</span><span class="tok-p">,</span> <span class="tok-n">row</span> <span class="tok-ow">in</span> <span class="tok-nb">enumerate</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">)</span> <span class="tok-k">if</span> <span class="tok-n">row</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">)</span>
+    <span class="tok-n">started</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">key</span> <span class="tok-k">for</span> <span class="tok-n">op</span><span class="tok-p">,</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-n">trace</span><span class="tok-p">[:</span><span class="tok-n">first_done</span><span class="tok-p">]</span> <span class="tok-k">if</span> <span class="tok-n">op</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;start&quot;</span><span class="tok-p">]</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">names</span><span class="tok-p">,</span> <span class="tok-n">started</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">started</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-mi">3</span> <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-k">else</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+</code></pre>
+<p>默认调度下，串行首次完成前只有 A 开始，并发时三项都已开始。零延迟的 <code>asyncio.sleep(0)</code> 仍主动让出控制权。把它换成一个马上返回的普通计算，三项同时处在等待中的证据就会消失。</p>
+<h2 id="s3">🟠 进阶篇 · 为什么加了 async 还是卡住</h2>
+<p>在实验文件的副本中，将第 8 行替换成 <code>time.sleep(delay)</code> 并在顶部加入 <code>import time</code>。只运行前两组计时，跳过第 47 行，以免阻塞一分钟。若看到 A 清理以后 B 才开始，先确认有没有同步调用占住事件循环。恢复原行，再运行单元测试。真实的同步读文件可考虑 <code>await asyncio.to_thread(...)</code>，同时核实底层库支持线程并发，取消外层等待也不会强制结束已启动的线程。</p>
+<p>沿着 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/asyncio/tasks.py#L653-L667">CPython 3.12.7 的 sleep 实现</a> 读两条路径。非正延迟交给 <code>__sleep0</code>。正延迟创建一个代表未来结果的 Future，<code>call_later</code> 安排到点填入结果，协程等待这个 Future，最后在 <code>finally</code> 中取消计时器句柄。回到项目练习，就能解释零延迟仍有切换的原因。</p>
+<p>接着读 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/asyncio/tasks.py#L731-L755">gather 的顺序和取消约定</a>。默认情况下一个孩子抛出异常，等待者可立即收到异常，其他孩子仍可能继续运行。取消一个尚未完成的 <code>gather</code> 会把取消传给尚未完成的孩子。排错时要区分谁先失败、谁发起取消，以及事件循环退出时发生了什么。</p>
+<h2 id="s4">🔴 架构篇 · 选择执行方式，定义停止的含义</h2>
+<p>先问瓶颈在哪里。大量能主动挂起的网络读取适合异步客户端。只有同步接口、主要在等 I/O 时可用有上限的线程池。常规开启 GIL 的 CPython 下，持续执行纯 Python 计算可以考虑进程池，同时测量序列化和进程启动成本。对三条小记录，传输成本可能超过计算本身。</p>
+<p>若供应商只允许两个并发请求，就按两条通道重算。先发 A、B，100 毫秒时让 C 接替 B，约 300 毫秒结束。若先发 B、C，再让 A 接替 B，则约需 400 毫秒。限制并发数之后，发起次序开始影响交稿时间。第 16 章会让你比较平均等待和最后完工时间。</p>
+<p>在个人助手里把“已请求停止”和“已停止”分开。收到停止后先停止派发，通知仍在执行的任务，等待清理并记录结果。若三份资料必须同时成功，可用 Python 3.11 起提供的 <code>TaskGroup</code> 组织它们，让普通子任务异常触发同组其余任务取消，退出上下文时等它们收尾。若允许部分缺失，逐项标明失败，禁止用零页掩盖缺失。远端写操作可能已经生效，状态未知时需用业务回执核对，再决定是否重试。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　用泡茶解释并发和并行，并指出排版顺序由谁保证。</li>
+<li><strong>L2</strong>　三份独立资料分别等待 4、2、3 秒。三条通道和两条通道按原序启动，各多久完成？</li>
+<li><strong>L3</strong>　把输入顺序改为 C、A、B，证明结果顺序保持一致，且每项清理一次。</li>
+<li><strong>L4</strong>　调用 cancel 后界面马上显示已停止，随后又有文件写入。应检查哪几件事？</li>
+<li><strong>L5</strong>　三份资料缺一不可，其中一份读取失败，如何设计同组收尾和交稿条件？</li>
+</ul>
+<p><a href="concurrency-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">asyncio</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">time</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">perf_counter</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">async</span> <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">read</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">delay</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;start&quot;</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">))</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>        <span class="tok-k">await</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">sleep</span><span class="tok-p">(</span><span class="tok-n">delay</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">))</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">return</span> <span class="tok-n">name</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">except</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">CancelledError</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;cancel&quot;</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">))</span>
+</span></span><span data-line="13"><span>        <span class="tok-k">raise</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">finally</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;cleanup&quot;</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">))</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span><span class="tok-k">async</span> <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">run</span><span class="tok-p">(</span><span class="tok-n">delays</span><span class="tok-p">,</span> <span class="tok-n">parallel</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>    <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="20"><span>    <span class="tok-n">start</span> <span class="tok-o">=</span> <span class="tok-n">perf_counter</span><span class="tok-p">()</span>
+</span></span><span data-line="21"><span>    <span class="tok-k">if</span> <span class="tok-n">parallel</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">results</span> <span class="tok-o">=</span> <span class="tok-k">await</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">gather</span><span class="tok-p">(</span>
+</span></span><span data-line="23"><span>            <span class="tok-o">*</span><span class="tok-p">(</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-n">delays</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">()))</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">results</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">for</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-n">delays</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">():</span>
+</span></span><span data-line="27"><span>            <span class="tok-n">results</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-k">await</span> <span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>    <span class="tok-k">return</span> <span class="tok-n">results</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-n">perf_counter</span><span class="tok-p">()</span> <span class="tok-o">-</span> <span class="tok-n">start</span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span>
+</span></span><span data-line="31"><span><span class="tok-k">async</span> <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">cancel_one</span><span class="tok-p">():</span>
+</span></span><span data-line="32"><span>    <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="33"><span>    <span class="tok-n">task</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">create_task</span><span class="tok-p">(</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-n">trace</span><span class="tok-p">))</span>
+</span></span><span data-line="34"><span>    <span class="tok-k">await</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">sleep</span><span class="tok-p">(</span><span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>    <span class="tok-n">task</span><span class="tok-o">.</span><span class="tok-n">cancel</span><span class="tok-p">()</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>        <span class="tok-k">await</span> <span class="tok-n">task</span>
+</span></span><span data-line="38"><span>    <span class="tok-k">except</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">CancelledError</span><span class="tok-p">:</span>
+</span></span><span data-line="39"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-s2">&quot;joined&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="40"><span>    <span class="tok-k">return</span> <span class="tok-n">trace</span>
+</span></span><span data-line="41"><span>
+</span></span><span data-line="42"><span>
+</span></span><span data-line="43"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="44"><span>    <span class="tok-k">for</span> <span class="tok-n">parallel</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="45"><span>        <span class="tok-n">names</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">seconds</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">({</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.3</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;C&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.2</span><span class="tok-p">},</span> <span class="tok-n">parallel</span><span class="tok-p">))</span>
+</span></span><span data-line="46"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">names</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-n">k</span> <span class="tok-k">for</span> <span class="tok-n">event</span><span class="tok-p">,</span> <span class="tok-n">k</span> <span class="tok-ow">in</span> <span class="tok-n">events</span> <span class="tok-k">if</span> <span class="tok-n">event</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">],</span> <span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">seconds</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">))</span>
+</span></span><span data-line="47"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">cancel_one</span><span class="tok-p">()))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">asyncio</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.concurrency</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">cancel_one</span><span class="tok-p">,</span> <span class="tok-n">run</span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">ConcurrencyTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_serial</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="8"><span>        <span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">_</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">({</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">},</span> <span class="tok-kc">False</span><span class="tok-p">))</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertLess</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">index</span><span class="tok-p">((</span><span class="tok-s2">&quot;cleanup&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">)),</span> <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">index</span><span class="tok-p">((</span><span class="tok-s2">&quot;start&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">)))</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_overlap</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">_</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">({</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-s2">&quot;C&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">}))</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;C&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">({</span><span class="tok-n">name</span> <span class="tok-k">for</span> <span class="tok-n">op</span><span class="tok-p">,</span> <span class="tok-n">name</span> <span class="tok-ow">in</span> <span class="tok-n">events</span><span class="tok-p">[:</span><span class="tok-mi">3</span><span class="tok-p">]</span> <span class="tok-k">if</span> <span class="tok-n">op</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;start&quot;</span><span class="tok-p">},</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">))</span>
+</span></span><span data-line="16"><span>        <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-n">result</span><span class="tok-p">:</span>
+</span></span><span data-line="17"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">count</span><span class="tok-p">((</span><span class="tok-s2">&quot;cleanup&quot;</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-p">)),</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>
+</span></span><span data-line="19"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_results_preserve_submission_order</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">_</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">({</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-mf">.02</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">}))</span>
+</span></span><span data-line="21"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="22"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertIn</span><span class="tok-p">((</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">),</span> <span class="tok-n">events</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>
+</span></span><span data-line="24"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_cancel</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="25"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">cancel_one</span><span class="tok-p">()),</span> <span class="tok-p">[</span>
+</span></span><span data-line="26"><span>            <span class="tok-p">(</span><span class="tok-s2">&quot;start&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;cancel&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;cleanup&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;joined&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_empty</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>        <span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">seconds</span> <span class="tok-o">=</span> <span class="tok-n">asyncio</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">({}))</span>
+</span></span><span data-line="30"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">((</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">),</span> <span class="tok-p">([],</span> <span class="tok-p">[]))</span>
+</span></span><span data-line="31"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertGreaterEqual</span><span class="tok-p">(</span><span class="tok-n">seconds</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="loop.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

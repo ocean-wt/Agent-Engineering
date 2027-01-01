@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 33 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1 · 解释</a><a href="#s1">L2 · 推导</a><a href="#s2">L3 · 动手</a><a href="#s3">L4 · 排错</a><a href="#s4">L5 · 设计</a><a href="#s5">独立核对程序</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" aria-current=page>33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a></div></nav></aside>
+    <article><h1>第 33 章参考答案</h1>
+<h2 id="s0">L1 · 解释</h2>
+<p>任务号关联同一件业务，事件序号描述事实顺序，领取代次区分谁在本轮有权写入。重试可以换代次而不换任务号。</p>
+<h2 id="s1">L2 · 推导</h2>
+<p>续到 8，8 秒时严格小于已不成立，提交失败。7 秒提交仍可接受。</p>
+<h2 id="s2">L3 · 动手</h2>
+<p>令 A 在 5 再次领取，owner 相同但 epoch 从 1 变到 2。下面的核对程序还验证旧票不能续期。</p>
+<h2 id="s3">L4 · 排错</h2>
+<p>调用期间可能发生取消或接管。只做入口检查会把执行前的资格误用到返回时。外部副作用另需查回执。</p>
+<h2 id="s4">L5 · 设计</h2>
+<p>领取必须只允许一个竞争者成功递增代次。续期与提交都核对持有人、代次、时间和状态。取消只允许从非终态转移。每个动作都要检查事务提交结果。</p>
+<h2 id="s5">独立核对程序</h2>
+<p>把下面的代码保存为仓库根目录的 <code>check_leases.py</code>，执行 <code>python -B check_leases.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.leases</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Job</span>
+
+<span class="tok-n">job</span> <span class="tok-o">=</span> <span class="tok-n">Job</span><span class="tok-p">()</span>
+<span class="tok-n">old</span> <span class="tok-o">=</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+<span class="tok-n">new</span> <span class="tok-o">=</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">claim</span><span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-ow">not</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">renew</span><span class="tok-p">(</span><span class="tok-n">old</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-ow">not</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">old</span><span class="tok-p">,</span> <span class="tok-mi">6</span><span class="tok-p">,</span> <span class="tok-s2">&quot;old&quot;</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">new</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">,</span> <span class="tok-s2">&quot;new&quot;</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-ow">not</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">finish</span><span class="tok-p">(</span><span class="tok-n">new</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-s2">&quot;duplicate&quot;</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">old</span><span class="tok-p">,</span> <span class="tok-n">new</span><span class="tok-p">,</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-n">job</span><span class="tok-o">.</span><span class="tok-n">result</span><span class="tok-p">)</span>
+</code></pre>
+<p>观察两张票里的姓名相同，后面的数字不同。最后只留下 done new。若只比较姓名，第一条旧票续期断言就会暴露问题。</p>
+<p><a href="leases.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

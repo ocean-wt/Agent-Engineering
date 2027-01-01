@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>03｜Git 与 GitHub，怎样让两个人同时改同一个文件 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 从三份名字相似的文件开始</a><a href="#s1">🔵 原理篇 · 为什么两条分支可以共用一个起点</a><a href="#s2">🟡 实践篇 · 在一次性仓库做三次提交</a><a href="#s3">🟠 进阶篇 · Git 怎样区分共享目录和独立 HEAD</a><a href="#s4">🔴 架构篇 · 隔离哪些东西，仍需协调哪些东西</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" aria-current=page>03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a></div></nav></aside>
+    <article><div class="eyebrow">实验 04　/　Git & GitHub　 ·　 CH.03</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 从三份名字相似的文件开始</a><a href="#s1">🔵 原理篇 · 为什么两条分支可以共用一个起点</a><a href="#s2">🟡 实践篇 · 在一次性仓库做三次提交</a><a href="#s3">🟠 进阶篇 · Git 怎样区分共享目录和独立 HEAD</a><a href="#s4">🔴 架构篇 · 隔离哪些东西，仍需协调哪些东西</a><a href="#s5">自测、面试与交付</a></details><h1>03｜Git 与 GitHub，怎样让两个人同时改同一个文件</h1>
+<blockquote>
+<p>一个人要改报告里的“读取”，另一个人要改“保存”。两人各有一份能运行的版本，最后怎么知道从哪里分开、哪里发生冲突、哪份已经发布？</p>
+</blockquote>
+<p>建议先读 <a href="paths.html">第 01 章</a>。基本实验需要 Git 2.28+ 和 Python 3.10+。实验只在独立临时目录中提交虚构文字，不改你的项目历史，不连接 GitHub。用 ZIP 下载教材也能运行。</p>
+<h2 id="s0">🟢 基础篇 · 从三份名字相似的文件开始</h2>
+<p>试想桌上有“报告最终版”“报告最终版2”和“真的最终版”。文件名没有说明它们分别从哪个版本改出来，也无法回答“上周能运行的那份是哪一份”。Git 记录一连串可以追溯来源的项目快照。GitHub 提供远端仓库、代码评审与协作页面。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>概念</th>
+<th>生活里的做法</th>
+<th>实际用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工作目录</td>
+<td>桌上正在写的材料</td>
+<td>编辑器刚保存的文件</td>
+</tr>
+<tr>
+<td>暂存区 Index</td>
+<td>挑出这次要交的内容</td>
+<td>git add 记录当时的内容，之后的编辑要重新选择</td>
+</tr>
+<tr>
+<td>提交 Commit</td>
+<td>给选好的材料编号并归档</td>
+<td>保存快照、父提交和说明等信息</td>
+</tr>
+<tr>
+<td>分支 Branch</td>
+<td>书签标记一条工作线的最新位置</td>
+<td>在该分支提交时，书签通常前移</td>
+</tr>
+<tr>
+<td>HEAD</td>
+<td>眼下在看哪一条工作线</td>
+<td>一般指向当前分支，也可直接指向提交</td>
+</tr>
+<tr>
+<td>工作树 Worktree</td>
+<td>同一本档案配不同工作桌</td>
+<td>不切换目录里的当前版本，也能并排开展另一项工作</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="part1">先分清保存、提交和发布</h3>
+<p>在终端执行 <code>git --version</code>。能看到版本号才能运行后面的 Git 实验。若命令不存在，先参考 <a href="https://git-scm.com/book/zh/v2/%E8%B5%B7%E6%AD%A5-%E5%AE%89%E8%A3%85-Git">Git 官方安装说明</a>。网站演示无需本地安装。</p>
+<p>假设一个文件已提交的文字是 base。你把它改成 read，执行 git add，再把文件改成 save。此时你在编辑器中看见 save，暂存区却仍是 read。直接运行普通的 git commit 将提交 read。save 仍留在工作目录里。推送 git push 才会尝试把本地提交同步到有写权限的远端。</p>
+<p>在已经克隆的仓库中可以安全观察下面四条命令。ZIP 解压目录没有 .git，会显示并非 Git 仓库，可以直接进入后面的独立实验。</p>
+<pre data-label="终端"><code class="language-bash">git<span class="tok-w"> </span>status<span class="tok-w"> </span>-sb
+git<span class="tok-w"> </span>diff
+git<span class="tok-w"> </span>diff<span class="tok-w"> </span>--cached
+git<span class="tok-w"> </span>log<span class="tok-w"> </span>-3<span class="tok-w"> </span>--oneline
+</code></pre>
+<p>第二行比较工作区和暂存区，第三行比较暂存区和当前提交。它们都没有输出时，还要看第一行是否列出未跟踪文件。最后一行查看最近三次提交的简短说明。</p>
+<h2 id="s1">🔵 原理篇 · 为什么两条分支可以共用一个起点</h2>
+<p>把初始提交记为 M。engine 和 platform 都从 M 出发，各自只改 report.txt 的同一行，再分别提交为 E 和 P。</p>
+<pre data-label="文本"><code class="language-text">             E  engine    report.txt = read
+            /
+M  main    ·              report.txt = base
+            \
+             P  platform  report.txt = save
+</code></pre>
+<p>M 是 E 和 P 的共同祖先。main 的书签没有移动，所以仍指向 M。两次提交并没有把 M 的内容改没。同一份历史里现在能按三个名字查询三个版本。</p>
+<h3 id="part2">什么时候才需要 Worktree</h3>
+<p>在一个目录里用 git switch，切换的是当前检出的内容。Git 会在许多可能覆盖本地修改的情况下拒绝切换，但某些不冲突的未提交改动也可能跟着切换。分支不会自动给你分配第二个文件夹。</p>
+<p>执行 <code>git worktree add -b review ../review main</code> 的含义是从 main 建立 review 分支，在相邻目录检出它。这行是语法示意，下文有独立练习。两个工作树各有工作文件、暂存区和 HEAD，共享提交对象和普通分支引用。默认情况下 Git 会防止同一分支同时被普通方式检出到两棵树。</p>
+<p>两名作者各用独立工作树，只解决了编辑时互相覆盖的问题。若合并 E 和 P 时两边改变的是同一行，三方合并能看出 base 分别变成 read 和 save，却不知道业务究竟要保留谁。真正的冲突仍需人决定。</p>
+<section id="lab" data-lab="versions"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>暂存</span><span data-node="1"><i>2</i>提交</span><span data-node="2"><i>3</i>核对</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 在一次性仓库做三次提交</h2>
+<p>从解压后或克隆后的教材根目录运行以下两行。Python 脚本自动创建临时仓库，写入一个文件、生成三个提交，读回内容后清理本次实验。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/versions.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span>test_versions.py<span class="tok-w"> </span>-v
+</code></pre>
+<p>预期能看到 <code>{'main': 'base', 'engine': 'read', 'platform': 'save'}</code>。最后检出的是 platform，但仍能读出 engine 的版本。这里用的是 <code>git show engine:report.txt</code>，冒号前选择版本，后面是该快照内部的文件路径。</p>
+<p><strong>先预测再改动。</strong> 只把实验副本第 27 行最后的 main 改为 HEAD。创建 platform 时就会从已有的 engine 提交继续。三个输出值仍可能完全相同，因为两次都覆盖了整份文件。要证明分叉关系，必须看父提交。可以在第 31 行 return 前按相同缩进插入 <code>print(git(&quot;log&quot;, &quot;--all&quot;, &quot;--graph&quot;, &quot;--oneline&quot;))</code>，对照两次历史图。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–10 行 · 建立本次专属练习目录</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">os</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">subprocess</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="4"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span>
+</span></span><span data-line="7"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">demo</span><span class="tok-p">():</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1–4 行</strong>　os 管理进程环境，subprocess 启动本机 Git，另外两个工具用于路径和临时目录。</li>
+<li><strong>7–9 行</strong>　demo 是实验入口。先确保 .local/tmp 存在，实验结束后根目录可以保留。</li>
+<li><strong>10 行</strong>　每次调用只管理自己刚申请的临时目录，教材仓库的 .git 不交给练习函数。</li>
+</ul>
+<h4>第 11–19 行 · 看懂命令是怎样启动的</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="11"><span>        <span class="tok-n">env</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-n">k</span><span class="tok-p">:</span> <span class="tok-n">v</span> <span class="tok-k">for</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">environ</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">()</span> <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">k</span><span class="tok-o">.</span><span class="tok-n">startswith</span><span class="tok-p">(</span><span class="tok-s2">&quot;GIT_&quot;</span><span class="tok-p">)}</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">env</span><span class="tok-o">.</span><span class="tok-n">update</span><span class="tok-p">(</span><span class="tok-n">GIT_CONFIG_NOSYSTEM</span><span class="tok-o">=</span><span class="tok-s2">&quot;1&quot;</span><span class="tok-p">,</span> <span class="tok-n">GIT_CONFIG_GLOBAL</span><span class="tok-o">=</span><span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">devnull</span><span class="tok-p">,</span>
+</span></span><span data-line="13"><span>                   <span class="tok-n">GIT_TERMINAL_PROMPT</span><span class="tok-o">=</span><span class="tok-s2">&quot;0&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span>        <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">git</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">args</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>            <span class="tok-n">cmd</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-s2">&quot;git&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;user.name=Learner&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span>
+</span></span><span data-line="17"><span>                   <span class="tok-s2">&quot;user.email=learner@example.invalid&quot;</span><span class="tok-p">,</span> <span class="tok-o">*</span><span class="tok-n">args</span><span class="tok-p">]</span>
+</span></span><span data-line="18"><span>            <span class="tok-k">return</span> <span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">cmd</span><span class="tok-p">,</span> <span class="tok-n">cwd</span><span class="tok-o">=</span><span class="tok-n">folder</span><span class="tok-p">,</span> <span class="tok-n">env</span><span class="tok-o">=</span><span class="tok-n">env</span><span class="tok-p">,</span> <span class="tok-n">check</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span>
+</span></span><span data-line="19"><span>                                  <span class="tok-n">capture_output</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">30</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">stdout</span><span class="tok-o">.</span><span class="tok-n">decode</span><span class="tok-p">()</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">()</span>
+</span></span></code></pre>
+<ul>
+<li><strong>11–13 行</strong>　复制环境时剔除外部 GIT_ 设置，避免沿用父进程指定的仓库或索引。系统和全局 Git 配置在子进程中停用，禁止交互式凭据提示。</li>
+<li><strong>15 行</strong>　定义内部辅助函数。星号把调用时传来的多个命令参数收集到 args。</li>
+<li><strong>16–17 行</strong>　用 -c 给本次命令提供虚构的本地提交身份。它不会给 GitHub 登录，也不会写入你的全局配置。</li>
+<li><strong>18–19 行</strong>　每次命令都在同一临时目录运行。出现非零退出会报错。标准输出从字节转成文字，再去掉末尾换行。</li>
+</ul>
+<h4>第 21–30 行 · 从同一快照分叉</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="21"><span>        <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;init&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-b&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;main&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">note</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;report.txt&quot;</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">note</span><span class="tok-o">.</span><span class="tok-n">write_text</span><span class="tok-p">(</span><span class="tok-s2">&quot;base&quot;</span><span class="tok-p">,</span> <span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;add&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;report.txt&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;commit&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;base&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">for</span> <span class="tok-n">branch</span><span class="tok-p">,</span> <span class="tok-n">text</span> <span class="tok-ow">in</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;engine&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;platform&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;save&quot;</span><span class="tok-p">)]:</span>
+</span></span><span data-line="27"><span>            <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;switch&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span> <span class="tok-n">branch</span><span class="tok-p">,</span> <span class="tok-s2">&quot;main&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>            <span class="tok-n">note</span><span class="tok-o">.</span><span class="tok-n">write_text</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>            <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;add&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;report.txt&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>            <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;commit&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-m&quot;</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>21–23 行</strong>　初始化一个初始分支名为 main 的仓库，第一次写入 base。刚初始化时还没有第一个提交。</li>
+<li><strong>24–25 行</strong>　add 选中 report.txt 的当前内容，commit 把暂存区内容记录下来。-m 后面是说明。</li>
+<li><strong>26–27 行</strong>　两轮都显式从 main 创建分支。若省略起点，第二轮可能从当前 engine 分支出发。</li>
+<li><strong>28–30 行</strong>　重新写文件、暂存、提交。第一个分支的快照仍由自己的书签指向。</li>
+</ul>
+<h4>第 31–36 行 · 不切换目录也能核对三个版本</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="31"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-n">b</span><span class="tok-p">:</span> <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;show&quot;</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">+</span> <span class="tok-s2">&quot;:report.txt&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>                <span class="tok-k">for</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;main&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;engine&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;platform&quot;</span><span class="tok-p">)}</span>
+</span></span><span data-line="33"><span>
+</span></span><span data-line="34"><span>
+</span></span><span data-line="35"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">demo</span><span class="tok-p">())</span>
+</span></span></code></pre>
+<ul>
+<li><strong>31–32 行</strong>　字典推导式对三个分支各执行一次 show，分支名作为结果中的键。取完数据后才离开临时目录。</li>
+<li><strong>35–36 行</strong>　直接运行才打印结果。测试导入 demo 时可以选择何时运行。</li>
+</ul>
+<h3 id="project">项目练习 · 在自己的练习库里并排放两棵树</h3>
+<p>先从一个空文件写验收。新建 <code>my_versions.py</code>，运行 <code>python -B my_versions.py</code>。把第二个断言中的 save 临时改成 read，可重现一次错误假设。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.versions</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">demo</span>
+
+<span class="tok-n">notes</span> <span class="tok-o">=</span> <span class="tok-n">demo</span><span class="tok-p">()</span>
+<span class="tok-k">assert</span> <span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-s2">&quot;main&quot;</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;base&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-s2">&quot;platform&quot;</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;save&quot;</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">())))</span>
+</code></pre>
+<p>应输出 3，代表三份快照中有三种不同内容。现在可以进一步体验两个工作目录。下面的 PowerShell 命令用于<strong>自己新建、准备保留的练习目录</strong>。在教材根目录运行。若 exercise-git 已存在，请另选一个全新名称。每一步确认成功后再继续。这个练习会留下两个目录供你查看，不会推送任何东西。</p>
+<pre data-label="PowerShell"><code class="language-powershell"><span class="tok-nb">New-Item</span> <span class="tok-n">-ItemType</span> <span class="tok-n">Directory</span> <span class="tok-n">-Path</span> <span class="tok-p">.</span><span class="tok-n">local</span><span class="tok-p">/</span><span class="tok-n">exercise-git</span>
+<span class="tok-nb">Set-Location</span> <span class="tok-p">.</span><span class="tok-n">local</span><span class="tok-p">/</span><span class="tok-n">exercise-git</span>
+<span class="tok-n">git</span> <span class="tok-n">init</span> <span class="tok-n">-b</span> <span class="tok-n">main</span> <span class="tok-n">base</span>
+<span class="tok-nb">Set-Content</span> <span class="tok-n">-Encoding</span> <span class="tok-n">utf8</span> <span class="tok-n">base</span><span class="tok-p">/</span><span class="tok-n">report</span><span class="tok-p">.</span><span class="tok-n">txt</span> <span class="tok-n">base</span>
+<span class="tok-n">git</span> <span class="tok-n">-C</span> <span class="tok-n">base</span> <span class="tok-n">add</span> <span class="tok-n">report</span><span class="tok-p">.</span><span class="tok-n">txt</span>
+<span class="tok-n">git</span> <span class="tok-n">-C</span> <span class="tok-n">base</span> <span class="tok-n">-c</span> <span class="tok-n">user</span><span class="tok-p">.</span><span class="tok-n">name</span><span class="tok-p">=</span><span class="tok-n">Learner</span> <span class="tok-n">-c</span> <span class="tok-n">user</span><span class="tok-p">.</span><span class="tok-n">email</span><span class="tok-p">=</span><span class="tok-n">learner</span><span class="tok-nv">@example</span><span class="tok-p">.</span><span class="tok-n">invalid</span> <span class="tok-n">commit</span> <span class="tok-n">-m</span> <span class="tok-n">base</span>
+<span class="tok-n">git</span> <span class="tok-n">-C</span> <span class="tok-n">base</span> <span class="tok-n">worktree</span> <span class="tok-n">add</span> <span class="tok-n">-b</span> <span class="tok-n">review</span> <span class="tok-p">../</span><span class="tok-n">review</span> <span class="tok-n">main</span>
+<span class="tok-nb">Set-Content</span> <span class="tok-n">-Encoding</span> <span class="tok-n">utf8</span> <span class="tok-n">base</span><span class="tok-p">/</span><span class="tok-n">report</span><span class="tok-p">.</span><span class="tok-n">txt</span> <span class="tok-n">read</span>
+<span class="tok-nb">Set-Content</span> <span class="tok-n">-Encoding</span> <span class="tok-n">utf8</span> <span class="tok-n">review</span><span class="tok-p">/</span><span class="tok-n">report</span><span class="tok-p">.</span><span class="tok-n">txt</span> <span class="tok-n">save</span>
+<span class="tok-n">git</span> <span class="tok-n">-C</span> <span class="tok-n">base</span> <span class="tok-n">add</span> <span class="tok-n">report</span><span class="tok-p">.</span><span class="tok-n">txt</span>
+<span class="tok-n">git</span> <span class="tok-n">-C</span> <span class="tok-n">base</span> <span class="tok-n">status</span> <span class="tok-p">-</span><span class="tok-n">-short</span>
+<span class="tok-n">git</span> <span class="tok-n">-C</span> <span class="tok-n">review</span> <span class="tok-n">status</span> <span class="tok-p">-</span><span class="tok-n">-short</span>
+<span class="tok-n">git</span> <span class="tok-n">-C</span> <span class="tok-n">base</span> <span class="tok-n">worktree</span> <span class="tok-n">list</span>
+<span class="tok-nb">Set-Location</span> <span class="tok-p">../..</span>
+</code></pre>
+<p>base 中 M 位于第一列，表示已暂存。review 中 M 位于第二列，表示只改了工作文件。两边共有同一个初始提交，此时两份新改动尚未提交。回到教材目录后，仍可通过相应路径查看两个文件。若缺少 .local，请先运行基础实验。</p>
+<h3 id="part5">从本地协作走到 GitHub</h3>
+<p>在自己有写权限的远端项目中，先用 <code>git remote -v</code> 确认目标，检查暂存内容，完成本地提交和测试。<code>git push -u origin review</code> 表示推送 review 分支并设置跟踪关系。上述练习库没有远端，不要在里面执行推送。团队通常在 GitHub 创建 Pull Request，明确从哪个分支合入哪个目标，提交验证结果并说明失败时如何恢复。只在授权范围内发布。</p>
+<h2 id="s3">🟠 进阶篇 · Git 怎样区分共享目录和独立 HEAD</h2>
+<p>阅读 <a href="https://github.com/git/git/blob/67ad42147a7acc2af6074753ebd03d904476118f/builtin/worktree.c#L506-L532">Git v2.53.0 的 builtin/worktree.c 第 506–532 行</a>。第 506–511 行写入连接信息与 commondir。第 516–523 行取得关联工作树的引用存储并初始化。第 527–531 行根据是否直接检出提交，选择更新 HEAD 指向提交，或将它设为指向分支的符号引用。</p>
+<p>在上面的练习目录中，对 base 和 review 分别执行 <code>git -C base rev-parse --git-dir --git-common-dir</code> 和 <code>git -C review rev-parse --git-dir --git-common-dir</code>。前一个位置可能不同，后一个位置换算为绝对路径后应指向同一处。关联工作树里的 .git 可能只是一个指向管理目录的文本文件，不要直接修改它。</p>
+<p>若出现“分支已在别处检出”，先看 worktree list，回到拥有那条分支的目录，或选一个尚未使用的新分支。不要为了练习强行覆盖。若看到 Git 找不到用户身份，检查示例里的两个 -c 是否写在 commit 前面。</p>
+<h2 id="s4">🔴 架构篇 · 隔离哪些东西，仍需协调哪些东西</h2>
+<p>假设完整对象历史占 600 MiB，一份检出文件约占 100 MiB。三份独立完整克隆在没有共享优化时约需 2100 MiB。三棵共享对象的工作树约为 900 MiB。这个估算忽略压缩、硬链接、构建缓存与依赖。若每棵树还要安装 2 GiB 依赖，真正占用就主要来自依赖。</p>
+<p>教材项目把引擎、平台、基建放进不同工作树，共同的接口变化交给 main 集成。工作树仍可能读写相同的数据库、端口和缓存。为每次实验另建独立目录和任务编号。Worktree 没有提供操作系统安全边界。</p>
+<p>发现发布版本有问题，先找到引入故障的提交和失败测试。已有共享历史的项目通常用经评审的反向提交修复，保留原始决策与回归证据。真正做恢复前还要核对相关配置与数据格式能否回退。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　编辑器保存、git add、git commit、git push 分别改变了什么？</li>
+<li><strong>L2</strong>　先暂存 read 再把文件改为 save，普通提交会记录哪一个？</li>
+<li><strong>L3</strong>　在第二棵工作树也暂存改动，比较两边的状态。</li>
+<li><strong>L4</strong>　面试追问，git diff 是空的是否说明没有要提交的东西？</li>
+<li><strong>L5</strong>　两位作者改了同一个接口，独立工作树能保证合并正确吗？</li>
+</ul>
+<p><a href="versions-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">os</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">subprocess</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="4"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span>
+</span></span><span data-line="7"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">demo</span><span class="tok-p">():</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>        <span class="tok-n">env</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-n">k</span><span class="tok-p">:</span> <span class="tok-n">v</span> <span class="tok-k">for</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">environ</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">()</span> <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">k</span><span class="tok-o">.</span><span class="tok-n">startswith</span><span class="tok-p">(</span><span class="tok-s2">&quot;GIT_&quot;</span><span class="tok-p">)}</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">env</span><span class="tok-o">.</span><span class="tok-n">update</span><span class="tok-p">(</span><span class="tok-n">GIT_CONFIG_NOSYSTEM</span><span class="tok-o">=</span><span class="tok-s2">&quot;1&quot;</span><span class="tok-p">,</span> <span class="tok-n">GIT_CONFIG_GLOBAL</span><span class="tok-o">=</span><span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">devnull</span><span class="tok-p">,</span>
+</span></span><span data-line="13"><span>                   <span class="tok-n">GIT_TERMINAL_PROMPT</span><span class="tok-o">=</span><span class="tok-s2">&quot;0&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span>        <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">git</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">args</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>            <span class="tok-n">cmd</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-s2">&quot;git&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;user.name=Learner&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span>
+</span></span><span data-line="17"><span>                   <span class="tok-s2">&quot;user.email=learner@example.invalid&quot;</span><span class="tok-p">,</span> <span class="tok-o">*</span><span class="tok-n">args</span><span class="tok-p">]</span>
+</span></span><span data-line="18"><span>            <span class="tok-k">return</span> <span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">cmd</span><span class="tok-p">,</span> <span class="tok-n">cwd</span><span class="tok-o">=</span><span class="tok-n">folder</span><span class="tok-p">,</span> <span class="tok-n">env</span><span class="tok-o">=</span><span class="tok-n">env</span><span class="tok-p">,</span> <span class="tok-n">check</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span>
+</span></span><span data-line="19"><span>                                  <span class="tok-n">capture_output</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">30</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">stdout</span><span class="tok-o">.</span><span class="tok-n">decode</span><span class="tok-p">()</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">()</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>        <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;init&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-b&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;main&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">note</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;report.txt&quot;</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">note</span><span class="tok-o">.</span><span class="tok-n">write_text</span><span class="tok-p">(</span><span class="tok-s2">&quot;base&quot;</span><span class="tok-p">,</span> <span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;add&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;report.txt&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;commit&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;base&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">for</span> <span class="tok-n">branch</span><span class="tok-p">,</span> <span class="tok-n">text</span> <span class="tok-ow">in</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;engine&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;platform&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;save&quot;</span><span class="tok-p">)]:</span>
+</span></span><span data-line="27"><span>            <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;switch&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span> <span class="tok-n">branch</span><span class="tok-p">,</span> <span class="tok-s2">&quot;main&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>            <span class="tok-n">note</span><span class="tok-o">.</span><span class="tok-n">write_text</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>            <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;add&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;report.txt&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>            <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;commit&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-m&quot;</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">)</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-n">b</span><span class="tok-p">:</span> <span class="tok-n">git</span><span class="tok-p">(</span><span class="tok-s2">&quot;show&quot;</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">+</span> <span class="tok-s2">&quot;:report.txt&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>                <span class="tok-k">for</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;main&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;engine&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;platform&quot;</span><span class="tok-p">)}</span>
+</span></span><span data-line="33"><span>
+</span></span><span data-line="34"><span>
+</span></span><span data-line="35"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">demo</span><span class="tok-p">())</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">shutil</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="4"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.versions</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">demo</span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span>
+</span></span><span data-line="7"><span><span class="tok-nd">@unittest</span><span class="tok-o">.</span><span class="tok-n">skipUnless</span><span class="tok-p">(</span><span class="tok-n">shutil</span><span class="tok-o">.</span><span class="tok-n">which</span><span class="tok-p">(</span><span class="tok-s2">&quot;git&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;requires Git 2.28+&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">VersionTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>    <span class="tok-nd">@classmethod</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUpClass</span><span class="tok-p">(</span><span class="tok-bp">cls</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">cls</span><span class="tok-o">.</span><span class="tok-n">before</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-o">.</span><span class="tok-n">cwd</span><span class="tok-p">()</span>
+</span></span><span data-line="12"><span>        <span class="tok-bp">cls</span><span class="tok-o">.</span><span class="tok-n">notes</span> <span class="tok-o">=</span> <span class="tok-n">demo</span><span class="tok-p">()</span>
+</span></span><span data-line="13"><span>
+</span></span><span data-line="14"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_base</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-s2">&quot;main&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;base&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_branches</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-s2">&quot;engine&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-s2">&quot;platform&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;save&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_caller</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">Path</span><span class="tok-o">.</span><span class="tok-n">cwd</span><span class="tok-p">(),</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">before</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="backlog.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

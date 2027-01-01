@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>49｜虚拟桌面与移动环境，输入之前怎样确认光标还在原处 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 先找到会真正收到按键的位置</a><a href="#s1">🔵 原理篇 · 为什么相同坐标和相同标题都不够</a><a href="#s2">🟡 实践篇 · 只换一个字段，观察程序在哪一步停下</a><a href="#s3">🟠 进阶篇 · 从 Appium 客户端分清查询和切换</a><a href="#s4">🔴 架构篇 · 把失败变成用户能接管的状态</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" aria-current=page>49　虚拟桌面与移动环境</a></div></nav></aside>
+    <article><div class="eyebrow">实验 15　/　Input Focus　 ·　 CH.49</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 先找到会真正收到按键的位置</a><a href="#s1">🔵 原理篇 · 为什么相同坐标和相同标题都不够</a><a href="#s2">🟡 实践篇 · 只换一个字段，观察程序在哪一步停下</a><a href="#s3">🟠 进阶篇 · 从 Appium 客户端分清查询和切换</a><a href="#s4">🔴 架构篇 · 把失败变成用户能接管的状态</a><a href="#s5">自测、面试与交付</a></details><h1>49｜虚拟桌面与移动环境，输入之前怎样确认光标还在原处</h1>
+<blockquote>
+<p>助手刚准备把标题填进草稿，通知弹窗却抢走了键盘焦点。屏幕上原表单还看得见，此刻能继续输入吗？</p>
+</blockquote>
+<p>建议先读 <a href="contexts.html">第 48 章</a>和<a href="leases.html">第 33 章</a>。本章用 Python 3.10+ 模拟界面变化。不会控制鼠标、连接手机、读取屏幕或发送文字。你要交付的是一个可以解释为什么暂停的判断函数。</p>
+<h2 id="s0">🟢 基础篇 · 先找到会真正收到按键的位置</h2>
+<p>打开一本纸质表格，用手指指着“标题”。你还没落笔，同事把另一张表盖在上面。笔的位置没有变，写下的字却会落到另一张纸上。GUI 是图形用户界面。它由窗口、按钮、输入框等可以变化的对象组成，控制系统要区分看到什么和下一次操作会落到哪里。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>层次</th>
+<th>虚拟桌面上看什么</th>
+<th>手机端的相近问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>设备</td>
+<td>当前桌面实例与任务分配关系</td>
+<td>分到的模拟器或设备是否已被重新分配</td>
+</tr>
+<tr>
+<td>应用</td>
+<td>当前前台程序</td>
+<td>当前前台 App 是否切换</td>
+</tr>
+<tr>
+<td>自动化上下文</td>
+<td>驱动正在操作哪类界面</td>
+<td>原生控件或应用内嵌网页 WebView</td>
+</tr>
+<tr>
+<td>窗口与界面版本</td>
+<td>当前文档、弹窗、页面重绘</td>
+<td>当前页面、系统对话框、方向变化</td>
+</tr>
+<tr>
+<td>焦点</td>
+<td>哪个控件会收到键盘输入</td>
+<td>光标在哪个输入框，是否已失焦</td>
+</tr>
+</tbody>
+</table></div>
+<p>虚拟桌面把窗口和输入设备放在远端环境中，人在本地看到的可能只是一帧画面。手机里的 WebView 则像嵌入应用的一小块浏览器。同一台设备上，即使应用名称不变，驱动面对的控件体系也可能发生改变。Appium 的 context 与上一章 Playwright 的浏览器上下文承担不同职责，不能凭名字相似就把它们当作相同的隔离手段。</p>
+<h3 id="part1">先看图，暂时不要看判断结果</h3>
+<pre data-label="文本"><code class="language-text">第 1 秒   桌面 lab · 第 1 次分配 · notes · 草稿 v2 · 标题框
+第 2 秒   用户同意填写这个标题
+第 3 秒   同一桌面 · notes · 确认弹窗 · 默认按钮
+第 5 秒   原使用资格到期
+</code></pre>
+<p>把时钟停在第 3 秒。设备没变，程序没变，授权也曾经给过。但用户确认的是草稿里的标题框，新出现的窗口没有包含在原确认中。此时最有用的反馈是告诉用户“窗口已切换，尚未输入”。</p>
+<h2 id="s1">🔵 原理篇 · 为什么相同坐标和相同标题都不够</h2>
+<p>先在纸上画两个同样大的窗口，把“标题”和“正文”两个输入框的位置对调。用固定坐标定位，在第一张纸上正确，在第二张纸上就错了。改用窗口标题又如何？两份尚未命名的文档可能都叫“新建文档”。只比较标题，仍然缺少目标身份。</p>
+<p>本课把计划时的目标记为 expected，执行前重新观察到的对象记为 live。相同的设备编号可能被再次出租，所以还要比较分配代次。窗口恢复原名称时文档可能已更新，所以再比较界面版本。即使两个焦点都为空，也只能说明我们不知道接收者。</p>
+<pre data-label="文本"><code class="language-text">仍在租期内？ → 同一设备和代次？ → 同一应用与上下文？
+    → 同一窗口和版本？ → 已知且相同的焦点？ → 确认仍有效？
+任一步不成立 → 暂停，说明首先失败的条件
+全部通过     → 仅返回“可以尝试”的模拟结论
+</code></pre>
+<p>这些条件是交集。只要有一项不满足，其他五项正确也不应执行。代码采用首次失败就返回的写法，日志中的一个原因只表示第一个被发现的问题。修复后要从头复核其余条件。</p>
+<h3 id="part2">从一次延迟算出观察有多旧</h3>
+<p>假设远端截图生成用了 80 毫秒，传输 120 毫秒，识别与规划 400 毫秒，动作请求回程 100 毫秒。若按顺序执行，从开始截图到动作抵达约有 700 毫秒。中间任何一次切换都能让旧位置失效。若在动作侧再做一次本地目标核对，就能缩短依赖旧画面的时间。最后一次检查与动作之间仍有间隙，不能把缩短延迟当作消除竞争。</p>
+<section id="lab" data-lab="focus"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>定位</span><span data-node="1"><i>2</i>比对</span><span data-node="2"><i>3</i>决策</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 只换一个字段，观察程序在哪一步停下</h2>
+<p>在仓库根目录执行以下两行。没有图形桌面也能运行。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/focus.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span>test_focus.py<span class="tok-w"> </span>-v
+</code></pre>
+<pre data-label="文本"><code class="language-text">would type
+pause: window
+pause: focus
+</code></pre>
+<p>第一轮观察与计划完全一致，返回 would type。没有发生真实输入。第二轮仅改变窗口标识，停在窗口检查。第三轮恢复原窗口，只把焦点改成正文框，停在焦点检查。三轮都传了 approved=True，由此可见一次同意不能替代现场核对。</p>
+<p>再在终端尝试到期边界。即使目标没变，时间已经等于截止时刻，预期依然是 pause: expired。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;from labs.focus import View,decide; v=View(&#39;lab&#39;,1,&#39;notes&#39;,&#39;native&#39;,&#39;draft&#39;,2,&#39;title&#39;); print(decide(v,v,5,5,True))&quot;</span>
+</code></pre>
+<p>如果第一次接触类，先把 View 想成有固定七列的表。构造时按列填值。<code>replace</code> 可以复制一行并只修改指定列，适合做对照实验。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–12 行 · 先保存当时看到的目标</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span><span class="tok-p">,</span> <span class="tok-n">replace</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">View</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">device</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">generation</span><span class="tok-p">:</span> <span class="tok-nb">int</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">app</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">context</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">window</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="11"><span>    <span class="tok-n">revision</span><span class="tok-p">:</span> <span class="tok-nb">int</span>
+</span></span><span data-line="12"><span>    <span class="tok-n">focus</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　导入 dataclass 和 replace，分别用于声明数据结构和构造只差一项的新记录。</li>
+<li><strong>4–5 行</strong>　frozen=True 限制普通赋值修改记录，避免做对照时把计划也一起改了。它不提供系统级权限保护。</li>
+<li><strong>6–7 行</strong>　device 记录实验设备编号，generation 记录它第几次分配给任务。编号相同仍要看代次。</li>
+<li><strong>8–9 行</strong>　app 表示前台应用，context 是驱动当前面对的界面类型。本例使用简单标签，具体值由真实驱动提供。</li>
+<li><strong>10–12 行</strong>　window 指向具体窗口，revision 用来识别同一窗口里的内容变化，focus 标明将接收输入的控件。</li>
+</ul>
+<h4>第 15–23 行 · 先检查使用权，再检查目标</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="15"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">decide</span><span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-p">,</span> <span class="tok-n">live</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">,</span> <span class="tok-n">until</span><span class="tok-p">,</span> <span class="tok-n">approved</span><span class="tok-o">=</span><span class="tok-kc">False</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">if</span> <span class="tok-n">now</span> <span class="tok-o">&gt;=</span> <span class="tok-n">until</span><span class="tok-p">:</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: expired&quot;</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">device</span><span class="tok-p">,</span> <span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">generation</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">device</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">generation</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: device&quot;</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">app</span><span class="tok-p">,</span> <span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">context</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">app</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">context</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: app&quot;</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">window</span><span class="tok-p">,</span> <span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">revision</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">window</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">revision</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: window&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>15 行</strong>　expected 与 live 分开传入。时间与到期点来自控制方，未指定批准时默认暂停。</li>
+<li><strong>16–17 行</strong>　到点失效。过期时先处理环境归属，无需继续判断页面内容。</li>
+<li><strong>18–19 行</strong>　同时比较设备和代次。对重新分配的设备，即使窗口碰巧相同也拒绝继续。</li>
+<li><strong>20–21 行</strong>　核对应用与自动化上下文，防止从原生页面意外切到内嵌网页。</li>
+<li><strong>22–23 行</strong>　核对窗口与版本。窗口没换但内容变了，同样需要重新观察。</li>
+</ul>
+<h4>第 24–28 行 · 处理未知焦点和未授权动作</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">focus</span> <span class="tok-ow">or</span> <span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">focus</span> <span class="tok-o">!=</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">focus</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: focus&quot;</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">if</span> <span class="tok-n">approved</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">True</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: approval&quot;</span>
+</span></span><span data-line="28"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;would type&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>24–25 行</strong>　计划里必须指定接收控件。当前观察和计划不一致也暂停。两个空字符串不能成为“相同目标”的证据。</li>
+<li><strong>26–27 行</strong>　教学开关只接受布尔值 True。字符串 &quot;true&quot; 是文字，不能凭非空就当作批准。</li>
+<li><strong>28 行</strong>　最后一行只返回文字，函数不具备真实输入能力。</li>
+</ul>
+<h4>第 31–34 行 · 构造三个可比较的现场</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="31"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>    <span class="tok-n">plan</span> <span class="tok-o">=</span> <span class="tok-n">View</span><span class="tok-p">(</span><span class="tok-s2">&quot;lab&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;notes&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;native&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;title&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>    <span class="tok-k">for</span> <span class="tok-n">view</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">replace</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">window</span><span class="tok-o">=</span><span class="tok-s2">&quot;popup&quot;</span><span class="tok-p">),</span> <span class="tok-n">replace</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">focus</span><span class="tok-o">=</span><span class="tok-s2">&quot;body&quot;</span><span class="tok-p">)):</span>
+</span></span><span data-line="34"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-n">until</span><span class="tok-o">=</span><span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-n">approved</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>31–32 行</strong>　计划中的设备是 lab，应用是 notes，目标是草稿第二版的标题框。</li>
+<li><strong>33 行</strong>　依次使用原计划、弹窗副本、正文焦点副本。每个副本都从原计划得到，第二个变化不会污染第三轮。</li>
+<li><strong>34 行</strong>　固定时间、到期点与批准开关，让三种结果只能来自界面差异。</li>
+</ul>
+<h3 id="project">项目练习 · 给中断后的页面写一份解释</h3>
+<p>创建 <code>my_focus.py</code>，运行 <code>python -B my_focus.py</code>。你将模拟一次任务暂停、设备重分配和重新确认。先遮住最后两行预测。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">replace</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.focus</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">View</span><span class="tok-p">,</span> <span class="tok-n">decide</span>
+
+<span class="tok-n">old</span> <span class="tok-o">=</span> <span class="tok-n">View</span><span class="tok-p">(</span><span class="tok-s2">&quot;mobile&quot;</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">,</span> <span class="tok-s2">&quot;notes&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;native&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;title&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">current</span> <span class="tok-o">=</span> <span class="tok-n">replace</span><span class="tok-p">(</span><span class="tok-n">old</span><span class="tok-p">,</span> <span class="tok-n">generation</span><span class="tok-o">=</span><span class="tok-mi">5</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">old</span><span class="tok-p">,</span> <span class="tok-n">current</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">))</span>
+<span class="tok-n">reviewed</span> <span class="tok-o">=</span> <span class="tok-n">current</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">reviewed</span><span class="tok-p">,</span> <span class="tok-n">current</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">))</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">reviewed</span><span class="tok-p">,</span> <span class="tok-n">current</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">))</span>
+</code></pre>
+<p>输出依次为 pause: device、pause: approval、would type。<code>reviewed = current</code> 代表练习中已重新核对目标，真正系统还要拿到新租约，向用户展示目标与拟输入内容，并验证新的批准。不能在失焦后自动替换计划、自动勾选确认。</p>
+<p>只把最后一次的 current 改成 <code>replace(current, context=&quot;webview&quot;)</code>，保留 reviewed 不动。若程序返回 pause: app，说明批准后发生的界面类型变化也能被发现。</p>
+<h2 id="s3">🟠 进阶篇 · 从 Appium 客户端分清查询和切换</h2>
+<p>打开 <a href="https://github.com/appium/python-client/blob/cb98fffbdaf1cd987df2dc7077323cffe59d7b56/appium/webdriver/extensions/context.py#L23-L45">Appium Python Client 固定提交的 context.py 第 23–45 行</a>。contexts 请求当前会话可用的上下文列表，current_context 请求当前所选的一个上下文。列表里有某个上下文，并不意味着驱动正在使用它。</p>
+<p>再读 <a href="https://github.com/appium/python-client/blob/cb98fffbdaf1cd987df2dc7077323cffe59d7b56/appium/webdriver/extensions/context.py#L48-L62">第 48–62 行</a>。context 属性转到 current_context，下面的注册代码为列举和查询使用 GET，为切换注册 POST。注册命令本身没有执行切换。即使当前上下文已经一致，这段源码仍没有告诉你实际键盘焦点在哪个输入框。焦点与窗口需要额外证据。这里是静态跟读，没有运行 Appium 服务。</p>
+<p>运行 <code>python -B -m pdb labs/focus.py</code>，输入 <code>b 22</code>、<code>c</code>、<code>c</code>、<code>p (expected.window,live.window)</code>，应看到 draft 和 popup。继续输入 <code>n</code> 看分支跳到哪一行。若看到两边都为 popup，优先检查计划对象是不是在观察后被覆盖了。</p>
+<h2 id="s4">🔴 架构篇 · 把失败变成用户能接管的状态</h2>
+<p>在受控环境中，调度方维护任务、资源归属和授权。界面适配器负责提供最新窗口、当前控件及可访问性信息。真正的批准还应关联动作、内容版本、目标范围与失效时间。实验里的一个布尔值无法表达这些条件。</p>
+<p>远端窗口若出现提示框，停止发出新动作，记录最近一次已确认的业务步骤，向用户显示“目标已切换，尚未填写”。若上一动作已经提交但没有回执，显示“正在核对结果”，先查询业务状态。直接重复点击可能造成第二笔提交。</p>
+<p>选择虚拟桌面、模拟器或真实设备时，分别比较启动速度、设备特性、用户接管方式与清理能力。模拟器适合稳定回放，真实设备还要验证软键盘、输入法、旋转和系统弹窗。试运行若发生任何错误目标放行，先关闭自动输入通道，保留只读观察和人工接管。不要在日志中保存原始输入或完整屏幕。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　窗口可见与控件有焦点有什么区别？</li>
+<li><strong>L2</strong>　同一个窗口从 v2 变成 v3，同时焦点丢失，先返回什么？</li>
+<li><strong>L3</strong>　构造一个设备不变但代次变化的对照。</li>
+<li><strong>L4</strong>　面试追问，只能读到当前 Appium 上下文，能否证明输入安全？</li>
+<li><strong>L5</strong>　控制连接断开后，怎样区分尚未执行与结果未知？</li>
+</ul>
+<p><a href="focus-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span><span class="tok-p">,</span> <span class="tok-n">replace</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">View</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">device</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">generation</span><span class="tok-p">:</span> <span class="tok-nb">int</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">app</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">context</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">window</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="11"><span>    <span class="tok-n">revision</span><span class="tok-p">:</span> <span class="tok-nb">int</span>
+</span></span><span data-line="12"><span>    <span class="tok-n">focus</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="13"><span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">decide</span><span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-p">,</span> <span class="tok-n">live</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">,</span> <span class="tok-n">until</span><span class="tok-p">,</span> <span class="tok-n">approved</span><span class="tok-o">=</span><span class="tok-kc">False</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">if</span> <span class="tok-n">now</span> <span class="tok-o">&gt;=</span> <span class="tok-n">until</span><span class="tok-p">:</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: expired&quot;</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">device</span><span class="tok-p">,</span> <span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">generation</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">device</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">generation</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: device&quot;</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">app</span><span class="tok-p">,</span> <span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">context</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">app</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">context</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: app&quot;</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">window</span><span class="tok-p">,</span> <span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">revision</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">window</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">revision</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: window&quot;</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">focus</span> <span class="tok-ow">or</span> <span class="tok-n">live</span><span class="tok-o">.</span><span class="tok-n">focus</span> <span class="tok-o">!=</span> <span class="tok-n">expected</span><span class="tok-o">.</span><span class="tok-n">focus</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: focus&quot;</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">if</span> <span class="tok-n">approved</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">True</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;pause: approval&quot;</span>
+</span></span><span data-line="28"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;would type&quot;</span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span>
+</span></span><span data-line="31"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>    <span class="tok-n">plan</span> <span class="tok-o">=</span> <span class="tok-n">View</span><span class="tok-p">(</span><span class="tok-s2">&quot;lab&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;notes&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;native&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;title&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>    <span class="tok-k">for</span> <span class="tok-n">view</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">replace</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">window</span><span class="tok-o">=</span><span class="tok-s2">&quot;popup&quot;</span><span class="tok-p">),</span> <span class="tok-n">replace</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">focus</span><span class="tok-o">=</span><span class="tok-s2">&quot;body&quot;</span><span class="tok-p">)):</span>
+</span></span><span data-line="34"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-n">until</span><span class="tok-o">=</span><span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-n">approved</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">replace</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.focus</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">View</span><span class="tok-p">,</span> <span class="tok-n">decide</span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">FocusTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">view</span> <span class="tok-o">=</span> <span class="tok-n">View</span><span class="tok-p">(</span><span class="tok-s2">&quot;lab&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;notes&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;native&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;title&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">run_case</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-o">**</span><span class="tok-n">changes</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">return</span> <span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-n">replace</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-o">**</span><span class="tok-n">changes</span><span class="tok-p">),</span> <span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_expected</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">run_case</span><span class="tok-p">(),</span> <span class="tok-s2">&quot;would type&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: approval&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-s2">&quot;true&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: approval&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_device_lease</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: expired&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">run_case</span><span class="tok-p">(</span><span class="tok-n">generation</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: device&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">run_case</span><span class="tok-p">(</span><span class="tok-n">device</span><span class="tok-o">=</span><span class="tok-s2">&quot;other&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: device&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>
+</span></span><span data-line="22"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_app</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">run_case</span><span class="tok-p">(</span><span class="tok-n">app</span><span class="tok-o">=</span><span class="tok-s2">&quot;messages&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: app&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">run_case</span><span class="tok-p">(</span><span class="tok-n">context</span><span class="tok-o">=</span><span class="tok-s2">&quot;webview&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: app&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_window</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">run_case</span><span class="tok-p">(</span><span class="tok-n">window</span><span class="tok-o">=</span><span class="tok-s2">&quot;popup&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: window&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">run_case</span><span class="tok-p">(</span><span class="tok-n">revision</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: window&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_focus</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">run_case</span><span class="tok-p">(</span><span class="tok-n">focus</span><span class="tok-o">=</span><span class="tok-s2">&quot;body&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: focus&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>        <span class="tok-n">empty</span> <span class="tok-o">=</span> <span class="tok-n">replace</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">view</span><span class="tok-p">,</span> <span class="tok-n">focus</span><span class="tok-o">=</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">empty</span><span class="tok-p">,</span> <span class="tok-n">empty</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">),</span> <span class="tok-s2">&quot;pause: focus&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="map.html">课程总览 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>
