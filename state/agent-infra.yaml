@@ -1,0 +1,11 @@
+branch: feat/agent-infra
+directory: PA-Infrastructure
+chapter: "47"
+status: review
+initial_commit: "e53b8f9"
+article: docs/sandbox.md
+lab: labs/sandbox.py
+test: tests/test_sandbox.py
+answers: solutions/sandbox.md
+tests_passed: 4
+next: reader_review

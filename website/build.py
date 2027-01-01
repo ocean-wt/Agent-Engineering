@@ -1,0 +1,135 @@
+"""Generate static pages and offline search from tracked, trusted course text."""
+import json
+import re
+import shutil
+from html import escape
+from pathlib import Path
+from markdown_it import MarkdownIt
+
+root = Path(__file__).resolve().parents[1]
+out = root / "docs"
+out.mkdir(exist_ok=True, parents=True)
+repo = "https://github.com/ocean-wt/Agent-Engineering"
+md = MarkdownIt("commonmark", {"html": False}).enable("table")
+lessons = {
+    "loop": ("14", "Agent Loop", "任务循环", "读完两份报告，助手才可以提交合计。", "01"),
+    "recovery": ("31", "Harness Core", "断点恢复", "在两次写入之间中断，查明草稿是否已保存。", "02"),
+    "sandbox": ("47", "Sandbox", "沙箱执行", "给任务独立的工作目录，让卡住的程序按时退出。", "03"),
+}
+pages = {"project/CURRICULUM.md": "map", "project/RESEARCH.md": "research"}
+for key in lessons:
+    pages[f"docs/{key}.md"] = key
+    pages[f"solutions/{key}.md"] = key + "-answers"
+search = []
+for name in ("app.js", "style.css"):
+    shutil.copyfile(root / "website" / name, out / name)
+
+
+def write(page, title, content):
+    (out / (page + ".html")).write_text(f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{escape(title)} · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="{repo}">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main">{content}</main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>""", encoding="utf8", newline="\n")
+
+
+def diagram(k):
+    # The same three-stage path appears in the course overview and live steps.
+    names = {"loop": ["策略", "读取", "核验"], "recovery": ["登记", "事务", "回执"],
+             "sandbox": ["分配", "执行", "清理"]}[k]
+    return '<div class="path">' + "".join(
+        f'<span data-node="{i}"><i>{i+1}</i>{name}</span>' for i, name in enumerate(names)
+    ) + '</div>'
+
+
+cards = ""
+for k, (ch, en, title, desc, num) in lessons.items():
+    cards += f"""<a class="card {k}" href="{k}.html"><div class="eyebrow">{num}　/　CH.{ch}
+    <b aria-hidden="true">↗</b></div>{diagram(k)}<h3>{title}</h3><strong>{en}</strong>
+    <p>{desc}</p><span class="go">阅读与实验　→</span></a>"""
+write("index", "首页", f"""<div class="home"><section class="hero">
+<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 试读 01</div>
+<h1>从一次任务读懂<br>个人智能体<span>。</span></h1>
+<p>两份报告，三次决策，一次意外中断。<br>跟着同一份资料，学会验证、恢复和隔离。</p>
+<a class="primary" href="loop.html">从第一课开始　 ↗</a> <a class="secondary" href="map.html">查看五卷目录 →</a></div>
+<figure><svg viewBox="0 0 460 288" role="img" aria-label="两份资料 A 十二页和 B 八页经核验进入草稿，合计二十页">
+<defs><pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#729c91" opacity=".45"/></pattern></defs>
+<rect width="460" height="288" rx="20" fill="url(#grid)"/>
+<g fill="none" stroke="#4c9183" stroke-width="2.5"><path d="M117 74H150Q169 74 169 96V122Q169 144 190 144H344M117 214H150Q169 214 169 190V161Q169 144 190 144"/><path d="M331 137L340 144 331 151"/></g>
+<g fill="#fffefa" stroke="#215a50" stroke-width="2"><rect x="33" y="29" width="86" height="90" rx="11"/><rect x="33" y="169" width="86" height="90" rx="11"/></g>
+<g font-family="monospace" fill="#215a50" font-size="16"><text x="49" y="57">A / 12</text><text x="49" y="197">B / 08</text></g>
+<path d="M49 74h50M49 86h36M49 98h43M49 214h46M49 226h54M49 238h32" stroke="#a0bcb4" stroke-width="4" stroke-linecap="round"/>
+<circle cx="232" cy="144" r="49" fill="#dbefe5" stroke="#337866" stroke-width="2"/>
+<circle cx="232" cy="144" r="34" fill="#166451"/><path d="M217 145l10 10 21-23" fill="none" stroke="white" stroke-width="5" stroke-linecap="round"/>
+<rect x="349" y="99" width="81" height="102" rx="10" fill="#c97a4a"/><rect x="341" y="90" width="81" height="102" rx="10" fill="#ffdda2" stroke="#985630" stroke-width="2"/>
+<text x="382" y="144" font-size="34" font-weight="bold" fill="#653c25" text-anchor="middle">20</text>
+<text x="382" y="168" font-size="14" fill="#653c25" text-anchor="middle">总页数</text></svg></figure></section>
+<section><div class="titleline"><h2>三个动手实验</h2><span>可离线阅读 · 无需 API 密钥</span></div>
+<div class="cards">{cards}</div></section></div>""")
+
+for path, page in pages.items():
+    source = root / path
+    text = source.read_text(encoding="utf8")
+    title = text.splitlines()[0][2:]
+    k = page.split("-")[0]
+    toc, section = [], "main"
+    tokens = md.parse(text)
+    for i, t in enumerate(tokens):
+        if t.type == "heading_open" and t.tag == "h2":
+            section = "s" + str(len(toc))
+            t.attrSet("id", section)
+            label = tokens[i+1].content
+            toc.append(f'<a href="#{section}">{escape(label)}</a>')
+        if t.type == "inline":
+            search.append([page + ".html#" + section, title, t.content])
+            for link in t.children or []:
+                if link.type != "link_open":
+                    continue
+                href = link.attrGet("href")
+                if "://" in href:
+                    continue
+                dest = (source.parent / href).resolve().relative_to(root).as_posix()
+                if dest in pages:
+                    url = pages[dest] + ".html"
+                elif dest.endswith(".py") and page in lessons:
+                    url = "#code" if dest.startswith("labs/") else "#test"
+                else:
+                    url = repo + "/blob/main/" + dest
+                link.attrSet("href", url)
+    body = md.renderer.render(tokens, md.options, {})
+    body = body.replace("<table>", '<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>').replace("</table>", "</table></div>")
+    before, after, extras = "", "", ""
+    if page in lessons:
+        ch, en, cn, desc, num = lessons[k]
+        before = f'<div class="eyebrow">实验 {num}　/　{en}　 ·　 CH.{ch}</div>'
+        extras = '<a href="#lab">交互实验</a>'
+        panel = f"""<section id="lab" data-lab="{k}"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        {diagram(k)}<div id="event" role="status"></div><ol id="history"></ol></section>"""
+        body = body.replace('<h2 id="s2">',panel+'<h2 id="s2">',1)
+        for folder, anchor, label in [("labs","code","完整程序"),("tests","test","自动测试")]:
+            code = (root / folder / (("test_" if folder=="tests" else "") + k + ".py")).read_text(encoding="utf8")
+            body += f'<details id="{anchor}"><summary>{label} · {folder}</summary><pre><code>{escape(code)}</code></pre></details>'
+        nxt = {"loop":"recovery","recovery":"sandbox","sandbox":"map"}[k]
+        after = f'<a class="primary" href="{nxt}.html">{"下一课" if nxt!="map" else "课程总览"} →</a>'
+    home = '<a href="index.html">← 返回首页</a>'
+    sections = "".join(f'<a href="{name}.html" {"aria-current=page" if name==k else ""}>{row[0]}　{row[2]}</a>' for name,row in lessons.items())
+    write(page,title, f"""<div class="layout"><aside><nav aria-label="课程导航">{home}<strong>示范章节</strong>
+    {sections}<strong>本页目录</strong>{extras}{''.join(toc)}</nav></aside>
+    <article>{before}{body}{after}</article></div>""")
+(out / "search.js").write_text("window.bookIndex="+json.dumps(search,ensure_ascii=False),encoding="utf8")
+print("Built", len(pages)+1, "pages at", out)

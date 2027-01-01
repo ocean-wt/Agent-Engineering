@@ -1,0 +1,15 @@
+edition: "1.0-review"
+local:
+  os: Windows
+  python: "3.12.7"
+  tests: {command: "python -B -m unittest discover -s tests -v", passed: 12}
+  browser: {engine: Edge, widths_px: [390, 1366], pages: 9, scenarios: 11, result: passed}
+  build: {markdown-it-py: "3.0.0", PyYAML: "6.0.3"}
+  review_check: "python -B scripts/check.py"
+simulated: [model_policy, browser_scenarios]
+executed: [python_loop, sqlite_process_exit, concurrent_draft, subprocess_timeout, workspace_cleanup]
+static_reading: [smolagents, LangGraph, docker-py, Temporal, OpenSandbox, microsoft-ai-agents-for-beginners]
+unverified:
+  - "本机没有 Docker，未验证容器与镜像实验"
+  - "未接入真实模型，未验证多机或生产负载"
+reader_review: pending

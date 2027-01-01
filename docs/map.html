@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知识地图与完整课程计划 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
+    <a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#s0">基础篇 · 从一条命令开始</a><a href="#s1">第一卷 · Agent Engine</a><a href="#s2">第二卷 · PA Platform 七个模块</a><a href="#s3">第三卷 · Agent Infra</a><a href="#s4">第四卷 · 综合产品</a></nav></aside>
+    <article><h1>知识地图与完整课程计划</h1>
+<p>下表每行是一章。只有带链接的三章已交付示范，其余为后续计划。参照栏含候选框架或规范，具体实现须在开课前重新调研。每章按“问题与术语 → 机制推导 → 动手实验 → 上游与故障 → 架构取舍 → 题目与独立题解”展开，验收列给出本章最小可观察行为。</p>
+<pre><code class="language-text">00–09 计算机基础 → 10–13 模型基础 → 14–30 引擎能力
+          ↓                         ↓
+     47–52 环境隔离       ←      31–46 平台契约
+          └──────────→ 53–62 可靠性与性能 → 63–67 应用集成
+</code></pre>
+<p>首次试读走 14 → 31 → 47，三章均提供入门补课和独立脚本。系统学习时每卷内按编号推进。31 复用 18 的语义，39 复用 22–23 的记忆策略，55 只承担索引与缓存的执行，避免重复定义。</p>
+<h2 id="s0">基础篇 · 从一条命令开始</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>原理与目标</th>
+<th>练习</th>
+<th>源码或接口参照</th>
+<th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>00</td>
+<td>计算机和进程</td>
+<td>区分运行与存储</td>
+<td>结束程序再读文件</td>
+<td>CPython</td>
+<td>说出哪些值会消失</td>
+</tr>
+<tr>
+<td>01</td>
+<td>Linux 与路径</td>
+<td>理解工作目录和相对路径</td>
+<td>在两目录运行同名脚本</td>
+<td>pathlib</td>
+<td>预判输出位置</td>
+</tr>
+<tr>
+<td>02</td>
+<td>Python 基础</td>
+<td>变量、函数、列表、字典、异常</td>
+<td>给两份报告求和</td>
+<td>loop.py</td>
+<td>能拒绝非数字</td>
+</tr>
+<tr>
+<td>03</td>
+<td>Git 与 GitHub</td>
+<td>提交、分支、Worktree</td>
+<td>在两个分支各改一行</td>
+<td>Git worktree</td>
+<td>解释共享与隔离</td>
+</tr>
+<tr>
+<td>04</td>
+<td>数据结构与算法</td>
+<td>用队列和集合记录待办与已办</td>
+<td>模拟重复任务</td>
+<td>collections</td>
+<td>算一次查找开销</td>
+</tr>
+<tr>
+<td>05</td>
+<td>并发基础</td>
+<td>线程、进程和协程的等待差别</td>
+<td>并发三个计时任务</td>
+<td>asyncio</td>
+<td>画取消顺序</td>
+</tr>
+<tr>
+<td>06</td>
+<td>网络与 API</td>
+<td>TCP/IP、HTTP、WebSocket、RPC</td>
+<td>记录本地响应与断连</td>
+<td>http.server</td>
+<td>区分超时与未执行</td>
+</tr>
+<tr>
+<td>07</td>
+<td>数据契约</td>
+<td>JSON、YAML、Schema</td>
+<td>拒绝漏字段的请求</td>
+<td>jsonschema</td>
+<td>指出类型与业务差别</td>
+</tr>
+<tr>
+<td>08</td>
+<td>数据库与事务</td>
+<td>表、键、SQL、提交与回滚</td>
+<td>重复插入同一编号</td>
+<td>sqlite3</td>
+<td>解释唯一约束</td>
+</tr>
+<tr>
+<td>09</td>
+<td>容器与虚拟化</td>
+<td>分辨进程、镜像、内核与虚拟机</td>
+<td>画设备共享关系</td>
+<td>Docker SDK</td>
+<td>说清文件边界</td>
+</tr>
+<tr>
+<td>10</td>
+<td>语言模型与分词</td>
+<td>从文本到 token 预算</td>
+<td>对照两种切分</td>
+<td>tokenizers</td>
+<td>复算输入与输出余量</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Transformer 与注意力</td>
+<td>解释查询、键和值</td>
+<td>手算两位置加权和</td>
+<td>PyTorch SDPA</td>
+<td>解释因果遮罩</td>
+</tr>
+<tr>
+<td>12</td>
+<td>向量与检索</td>
+<td>归一化、相似度、近邻</td>
+<td>手算检索排序</td>
+<td>FAISS</td>
+<td>处理零向量</td>
+</tr>
+<tr>
+<td>13</td>
+<td>模型推理与接口</td>
+<td>生成、流式输出、模拟请求</td>
+<td>回放一个分块响应</td>
+<td>llama.cpp</td>
+<td>区分首字与结束</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s1">第一卷 · Agent Engine</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>原理与目标</th>
+<th>练习</th>
+<th>源码或接口参照</th>
+<th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>14</td>
+<td><a href="loop.html">Agent Loop 与 ReAct</a></td>
+<td>让观察改变下一步</td>
+<td>汇总两份资料</td>
+<td>smolagents</td>
+<td>验证结束和上限</td>
+</tr>
+<tr>
+<td>15</td>
+<td>规划与任务图</td>
+<td>分解目标、依赖和重排</td>
+<td>构造存在依赖的三任务</td>
+<td>LangGraph</td>
+<td>识别循环依赖</td>
+</tr>
+<tr>
+<td>16</td>
+<td>Worker 与并发调度</td>
+<td>队列、配额与公平性</td>
+<td>限流长短任务</td>
+<td>asyncio</td>
+<td>比较最老等待时间</td>
+</tr>
+<tr>
+<td>17</td>
+<td>多 Agent 编排</td>
+<td>分工、消息、汇合和冲突</td>
+<td>两人核对同一结论</td>
+<td>AutoGen</td>
+<td>只有一个提交者</td>
+</tr>
+<tr>
+<td>18</td>
+<td>长程状态</td>
+<td>事件与恢复语义</td>
+<td>画重试状态机</td>
+<td>Temporal</td>
+<td>解释不确定结果</td>
+</tr>
+<tr>
+<td>19</td>
+<td>上下文组装</td>
+<td>区分指令、任务与不可信材料</td>
+<td>优先保留权限规则</td>
+<td>smolagents</td>
+<td>信息来源可追溯</td>
+</tr>
+<tr>
+<td>20</td>
+<td>压缩与预算</td>
+<td>裁剪、摘要、选择性保留</td>
+<td>比较两种压缩</td>
+<td>tiktoken</td>
+<td>重测约束召回率</td>
+</tr>
+<tr>
+<td>21</td>
+<td>检索与重排</td>
+<td>切块、混合检索、RAG</td>
+<td>回放失效条款</td>
+<td>Qdrant</td>
+<td>对照检索与引用</td>
+</tr>
+<tr>
+<td>22</td>
+<td>记忆写入</td>
+<td>偏好、事实、来源与作用域</td>
+<td>生成候选记录</td>
+<td>Mem0</td>
+<td>未同意不写入</td>
+</tr>
+<tr>
+<td>23</td>
+<td>记忆召回与纠错</td>
+<td>处理冲突和撤销</td>
+<td>重放偏好变更</td>
+<td>Letta</td>
+<td>旧值不再生效</td>
+</tr>
+<tr>
+<td>24</td>
+<td>Tool 与 Schema</td>
+<td>注册、参数、返回值和过期</td>
+<td>拒绝过期报价</td>
+<td>Pydantic</td>
+<td>校验失败不传递</td>
+</tr>
+<tr>
+<td>25</td>
+<td>Skills</td>
+<td>把业务步骤写成可复用技能</td>
+<td>提炼资料核对流程</td>
+<td>Agent Skills 规范</td>
+<td>技能不扩大权限</td>
+</tr>
+<tr>
+<td>26</td>
+<td>MCP</td>
+<td>连接、发现与调用</td>
+<td>本地只读资料服务</td>
+<td>MCP Python SDK</td>
+<td>识别不支持的能力</td>
+</tr>
+<tr>
+<td>27</td>
+<td>界面工具</td>
+<td>浏览器、移动端、电脑交互</td>
+<td>用虚构表单校验焦点</td>
+<td>Playwright</td>
+<td>失焦即暂停</td>
+</tr>
+<tr>
+<td>28</td>
+<td>可控性与隐私</td>
+<td>风险、审批、撤销、审计</td>
+<td>已批准动作改参数</td>
+<td>策略契约</td>
+<td>旧审批失效</td>
+</tr>
+<tr>
+<td>29</td>
+<td>预算与失败兜底</td>
+<td>时间、Token、重试和降级</td>
+<td>模拟预算不足</td>
+<td>LiteLLM</td>
+<td>外发受限则停止</td>
+</tr>
+<tr>
+<td>30</td>
+<td>轨迹与评测</td>
+<td>离线、在线与失败归因</td>
+<td>构建一条回归样例</td>
+<td>OpenTelemetry</td>
+<td>拆分训练与留出集</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s2">第二卷 · PA Platform 七个模块</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>原理与目标</th>
+<th>练习</th>
+<th>源码或接口参照</th>
+<th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>31</td>
+<td><a href="recovery.html">Harness Core 与中断恢复</a></td>
+<td>原子提交、回执和重放</td>
+<td>崩溃后恢复草稿</td>
+<td>LangGraph</td>
+<td>重复执行只留一份</td>
+</tr>
+<tr>
+<td>32</td>
+<td>会话与事件系统</td>
+<td>状态持久化与事件排序</td>
+<td>回放乱序和重复事件</td>
+<td>Temporal</td>
+<td>识别序号空洞</td>
+</tr>
+<tr>
+<td>33</td>
+<td>Worker 与工具编排</td>
+<td>租约、续期、取消</td>
+<td>模拟旧 Worker 回写</td>
+<td>Harness 契约</td>
+<td>旧持有人不能覆盖</td>
+</tr>
+<tr>
+<td>34</td>
+<td>上下文与执行交接</td>
+<td>快照、沙箱和工具结果交接</td>
+<td>复原输入版本</td>
+<td>LangGraph</td>
+<td>能定位丢失字段</td>
+</tr>
+<tr>
+<td>35</td>
+<td>工具平台</td>
+<td>注册、发现、权限、版本</td>
+<td>兼容两版 Schema</td>
+<td>MCP SDK</td>
+<td>隔离不兼容调用</td>
+</tr>
+<tr>
+<td>36</td>
+<td>模型适配器</td>
+<td>模拟、本地、云端、私有接口</td>
+<td>对齐流式事件</td>
+<td>Ollama</td>
+<td>错误统一但保留原因</td>
+</tr>
+<tr>
+<td>37</td>
+<td>模型路由与降级</td>
+<td>隐私、价格、时延与可用性</td>
+<td>模拟不可用提供方</td>
+<td>LiteLLM</td>
+<td>无合规路径即停</td>
+</tr>
+<tr>
+<td>38</td>
+<td>外部服务集成</td>
+<td>清洗、超时、查询回执</td>
+<td>模拟脏数据和过期响应</td>
+<td>HTTPX</td>
+<td>区分补偿与重试</td>
+</tr>
+<tr>
+<td>39</td>
+<td>长期记忆生命周期</td>
+<td>写入依据、召回、纠错与遗忘</td>
+<td>追踪索引和备份清除</td>
+<td>Mem0</td>
+<td>说明删除残留窗口</td>
+</tr>
+<tr>
+<td>40</td>
+<td>评测 Case 库</td>
+<td>分层、采样、脱敏与版本</td>
+<td>分组划分样本</td>
+<td>Langfuse</td>
+<td>回归集无训练泄漏</td>
+</tr>
+<tr>
+<td>41</td>
+<td>Grader 校准</td>
+<td>独立评审、一致率和误判</td>
+<td>交换候选顺序</td>
+<td>DeepEval</td>
+<td>评分器独立运行</td>
+</tr>
+<tr>
+<td>42</td>
+<td>金色轨迹与门禁</td>
+<td>回放、故障注入和放行规则</td>
+<td>注入一次丢包</td>
+<td>独立评测脚本</td>
+<td>严重违规一票否决</td>
+</tr>
+<tr>
+<td>43</td>
+<td>平台基建</td>
+<td>发布、权限基线和成本底座</td>
+<td>模拟灰度回滚</td>
+<td>OpenTelemetry</td>
+<td>按版本查成本</td>
+</tr>
+<tr>
+<td>44</td>
+<td>前台交互</td>
+<td>进度、暂停、确认与修改</td>
+<td>演练错单拦截</td>
+<td>React</td>
+<td>服务端重新确认</td>
+</tr>
+<tr>
+<td>45</td>
+<td>语音与多模态</td>
+<td>输入歧义与提醒节奏</td>
+<td>纠正同音订单号</td>
+<td>Web Audio</td>
+<td>未确认不执行</td>
+</tr>
+<tr>
+<td>46</td>
+<td>场景策略</td>
+<td>业务价值、策略试验与归因回流</td>
+<td>分析失败工单</td>
+<td>评测 Case 库</td>
+<td>新增可回放样例</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s3">第三卷 · Agent Infra</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>原理与目标</th>
+<th>练习</th>
+<th>源码或接口参照</th>
+<th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>47</td>
+<td><a href="sandbox.html">从进程到 Docker 沙箱</a></td>
+<td>工作空间、退出、超时</td>
+<td>渲染草稿并清理</td>
+<td>docker-py</td>
+<td>区分目录与安全隔离</td>
+</tr>
+<tr>
+<td>48</td>
+<td>云端浏览器</td>
+<td>上下文、授权和生命周期</td>
+<td>隔离两个测试窗口</td>
+<td>Playwright</td>
+<td>状态互不可见</td>
+</tr>
+<tr>
+<td>49</td>
+<td>虚拟桌面与移动环境</td>
+<td>GUI、输入焦点、资源租约</td>
+<td>模拟窗口切换</td>
+<td>Appium</td>
+<td>误选窗口停机</td>
+</tr>
+<tr>
+<td>50</td>
+<td>文件系统和网络</td>
+<td>挂载、只读输入、出口控制</td>
+<td>整理可写面清单</td>
+<td>Docker</td>
+<td>拒绝越界能力</td>
+</tr>
+<tr>
+<td>51</td>
+<td>虚拟机与 MicroVM</td>
+<td>内核边界与启动成本</td>
+<td>画冷启动关键路径</td>
+<td>Firecracker</td>
+<td>选择隔离级别</td>
+</tr>
+<tr>
+<td>52</td>
+<td>沙箱池与快照</td>
+<td>预热、清理、资源和回滚</td>
+<td>比较冷暖启动</td>
+<td>OpenSandbox</td>
+<td>旧租户数据不复用</td>
+</tr>
+<tr>
+<td>53</td>
+<td>工具可靠性</td>
+<td>超时、重试、限流和观测</td>
+<td>记录尾部延迟</td>
+<td>HTTPX</td>
+<td>重试有上限</td>
+</tr>
+<tr>
+<td>54</td>
+<td>长任务与状态存储</td>
+<td>多 Worker 续跑与故障恢复</td>
+<td>模拟租约丢失</td>
+<td>Temporal</td>
+<td>不重复提交</td>
+</tr>
+<tr>
+<td>55</td>
+<td>记忆基础服务</td>
+<td>索引重建和上下文缓存</td>
+<td>更新知识版本</td>
+<td>Milvus</td>
+<td>旧版本失效</td>
+</tr>
+<tr>
+<td>56</td>
+<td>并发与资源调度</td>
+<td>子任务扇出、反压和公平</td>
+<td>模拟突发流量</td>
+<td>Kubernetes</td>
+<td>高峰仍能取消</td>
+</tr>
+<tr>
+<td>57</td>
+<td>模型网关性能</td>
+<td>路由、流式缓存与费用</td>
+<td>比较本地和服务化推理</td>
+<td>vLLM / SGLang</td>
+<td>按达标任务计成本</td>
+</tr>
+<tr>
+<td>58</td>
+<td>端到端追踪</td>
+<td>连接日志、指标与 Trace</td>
+<td>定位单个慢工具</td>
+<td>OpenTelemetry</td>
+<td>找出最早失败层</td>
+</tr>
+<tr>
+<td>59</td>
+<td>告警与容量</td>
+<td>定义服务目标与指标窗口</td>
+<td>计算错误预算</td>
+<td>Prometheus / Grafana</td>
+<td>告警带处置动作</td>
+</tr>
+<tr>
+<td>60</td>
+<td>恢复体验</td>
+<td>登录过期补授权、进度与撤销</td>
+<td>模拟重新登录后续跑</td>
+<td>会话契约</td>
+<td>旧许可不能沿用</td>
+</tr>
+<tr>
+<td>61</td>
+<td>集群治理</td>
+<td>放置、配额、弹性与恢复</td>
+<td>灰度发布演练</td>
+<td>Kubernetes</td>
+<td>量化恢复时间</td>
+</tr>
+<tr>
+<td>62</td>
+<td>底层扩展选修</td>
+<td>Go、gRPC、Rust 与 C++ 边界</td>
+<td>比较跨进程开销</td>
+<td>gRPC</td>
+<td>依据证据决定迁移</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s4">第四卷 · 综合产品</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>章</th>
+<th>主题</th>
+<th>原理与目标</th>
+<th>练习</th>
+<th>源码或接口参照</th>
+<th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>63</td>
+<td>办公助手</td>
+<td>资料处理、草稿与审批</td>
+<td>从两份文档生成摘要</td>
+<td>三子项目</td>
+<td>外发必须有授权</td>
+</tr>
+<tr>
+<td>64</td>
+<td>编程助手</td>
+<td>隔离工作区与回归测试</td>
+<td>修复虚构项目并评审</td>
+<td>Git Worktree</td>
+<td>仅修改目标文件</td>
+</tr>
+<tr>
+<td>65</td>
+<td>研究助手</td>
+<td>采集、证据与引用</td>
+<td>比较两份冲突资料</td>
+<td>检索和工具模块</td>
+<td>结论能回到原文</td>
+</tr>
+<tr>
+<td>66</td>
+<td>电脑操作助手</td>
+<td>长程交互与接管</td>
+<td>沙箱内暂停和续跑</td>
+<td>Browser 与 Sandbox</td>
+<td>无重复动作</td>
+</tr>
+<tr>
+<td>67</td>
+<td>毕业项目</td>
+<td>集成、故障演练、评审与发布</td>
+<td>演示四场景共用平台</td>
+<td>PA Platform</td>
+<td>提交设计、实测和边界</td>
+</tr>
+</tbody>
+</table></div>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

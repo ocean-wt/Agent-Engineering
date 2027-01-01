@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>14｜Agent Loop：助手凭什么说自己做完了 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
+    <a href="loop.html" aria-current=page>14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#s0">🟢 基础篇 · 把回答和完成任务分开</a><a href="#s1">🔵 原理篇 · 从三个约束推出循环</a><a href="#s2">🟡 实践篇 · 跑出一条可信的轨迹</a><a href="#s3">🟠 进阶篇 · 读真实实现，再制造一次故障</a><a href="#s4">🔴 架构篇 · 谁负责决策，谁可以拒绝</a><a href="#s5">自测、面试与交付</a></nav></aside>
+    <article><div class="eyebrow">实验 01　/　Agent Loop　 ·　 CH.14</div><h1>14｜Agent Loop：助手凭什么说自己做完了</h1>
+<blockquote>
+<p>任务是核对两份报告的总页数。A 有 12 页，B 有 8 页。即使助手蒙对了 20，没读过 B 也不能通过。我们会故意让它重复读取、越权、收到脏数据，观察运行时能否及时停下。</p>
+</blockquote>
+<p><strong>准备</strong>　Lab 1，Python 3.10 以上，普通电脑即可。无需安装模型、联网或付费。先在仓库根目录打开终端。Windows 可运行 <code>python --version</code>，Linux 如果只有 <code>python3</code>，将下文的 python 换成 python3。程序只读两条虚构记录。</p>
+<h2 id="s0">🟢 基础篇 · 把回答和完成任务分开</h2>
+<p>你请同事查两份报告的页数。他说“总共 20 页”。你追问“分别多少”，他只记得 A。此时你发现两件不同的事，答案碰巧正确，但工作缺少证据。给同事一张登记表，每读完一份写下文件编号和页数。即使你没在旁边看，也能检查两行是否齐全。</p>
+<p>在程序里，这张登记表叫 <strong>状态（State）</strong>，即当前已经知道、足以影响下一步的事实。读一份报告是 <strong>动作（Action）</strong>，工具读回的页数是 <strong>观察（Observation）</strong>。决定下一步读哪份资料的规则叫 <strong>策略（Policy）</strong>。控制何时请求决策、检查权限和记录结果的程序叫 <strong>执行框架（Harness）</strong>。</p>
+<p><strong>Agent Loop</strong> 是反复交替决策与观察的控制流程。语言模型可以充当策略，但普通的一次模型调用只会产生输出。除非应用把动作交给工具并把结果送回下一轮，否则模型看不到那份报告。把自然语言建议直接当作可执行命令会绕过核对环节。</p>
+<h3>先做一张纸上登记表</h3>
+<ol>
+<li>在纸上写两个空格 A、B。你扮演策略，每次只能说“读 A”“读 B”或“提交合计”。</li>
+<li>让同伴扮演工具，只有收到合规请求才揭示一个页数。每次说话都划掉一次机会。</li>
+<li>三次机会刚好够，两次能拿齐页数却来不及提交。把第一次和第二次都用于 A，观察第三次还能否完成。</li>
+</ol>
+<p>这解释了为什么“模型还能继续输出”不是好的停止条件。我们还需要一个可检查的目标，以及当目标无法达成时能终止的预算。</p>
+<h2 id="s1">🔵 原理篇 · 从三个约束推出循环</h2>
+<p><strong>约束一，模型和外部环境有信息差。</strong> 读取前，A 的真实页数还没有进入状态。模型先给出结构化建议 <code>{&quot;op&quot;:&quot;read&quot;,&quot;key&quot;:&quot;A&quot;}</code>。花括号内的字段组成字典，op 说明做什么，key 指明对象。执行器只认已注册的名字和对象。</p>
+<p><strong>约束二，建议可能出错。</strong> 只检查数字会接受猜测，单看字典有两项会把 A 和无关文档 C 当成齐全。验证器必须先检查键集合恰好等于预期集合，再计算总和。页数只接受非负整数，不能把“八页”、负数或布尔值悄悄转换成整数。Python 的 <code>bool</code> 是 <code>int</code> 的子类，示例用精确类型判断。</p>
+<p><strong>约束三，下一步可能毫无进展。</strong> 若每轮都读 A，登记表不会变大。即使策略永远不肯停，也要限制决策次数。设预算为 B 次、已用 t 次，则剩余次数为 B−t。每次进入循环消耗一次，t 达到 B 就没有下一轮。这个证明要求每轮都能返回。卡死的工具仍需另一层墙钟超时。</p>
+<pre><code class="language-text">任务 → 空状态 → 申请下一步 ── 提交 ─→ 核对覆盖范围与合计 → 完成或拒绝
+                 │
+                 ├── 未授权 → 拒绝，不调用工具
+                 ↓
+            读允许的资料 → 校验返回值 → 写状态和事件
+                 ↑                         │
+                 └──── 剩余额度足够时再决策 ←┘
+                          否则停止并报告上限
+</code></pre>
+<p>前两次观察都是成功事件，第三次提交才是完成事件。<strong>轨迹（Trace）</strong> 保存先后顺序，同一份材料查三次会留下三条事件。状态只保留每个编号的当前值。两者没有必要一样长。</p>
+<h3>与 ReAct 的关系</h3>
+<p>ReAct 把推理和行动交替组织。这里使用确定性的模拟策略，便于看清每次观察如何改变下一步。真实模型可以返回不同的候选动作。验证与审计依赖结构化动作、工具回执和结果，无需记录模型的内部思考。只让助手按顺序调用两次固定工具时，普通工作流已经足够。需要根据返回信息改变计划时，循环才提供额外价值。</p>
+<section id="lab" data-lab="loop"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>策略</span><span data-node="1"><i>2</i>读取</span><span data-node="2"><i>3</i>核验</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 跑出一条可信的轨迹</h2>
+<p>运行下列命令，先不要改代码。</p>
+<pre><code class="language-bash">python labs/loop.py normal
+python labs/loop.py normal --budget 2
+python labs/loop.py repeat
+python labs/loop.py unknown
+python labs/loop.py dirty
+python -m unittest discover -s tests -p test_loop.py -v
+</code></pre>
+<p>第一条命令的预期输出如下。字典中的 step 是从 1 开始的决策序号。</p>
+<pre><code class="language-text">{'step': 1, 'op': 'read', 'key': 'A', 'observed': 12}
+{'step': 2, 'op': 'read', 'key': 'B', 'observed': 8}
+{'step': 3, 'op': 'finish', 'total': 20}
+done
+</code></pre>
+<p>完整可修改实现见 <a href="#code">loop.py</a>。从文件最后的入口读起。<code>argparse</code> 将命令行中的数字转成整数。<code>run</code> 返回一对值，前面是结束状态，后面是事件列表。<code>for row in events</code> 每次打印一条记录。接着沿调用方向走进函数。</p>
+<pre><code class="language-python">def decide(notes, mode):
+    if mode == &quot;repeat&quot;:
+        return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: &quot;A&quot;}
+    if mode == &quot;unknown&quot;:
+        return {&quot;op&quot;: &quot;publish&quot;, &quot;key&quot;: &quot;A&quot;}
+    for key in (&quot;A&quot;, &quot;B&quot;):
+        if key not in notes:
+            return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: key}
+    return {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: sum(notes.values())}
+</code></pre>
+<ul>
+<li><code>def</code> 声明函数。<code>return</code> 会立即结束这次调用，所以读 A 和读 B 发生在两次不同的调用中。</li>
+<li><code>key not in notes</code> 检查编号是否存在。A 有 0 页也是一个有效观察，不能用“值为假”代替“编号缺失”。</li>
+<li><code>notes.values()</code> 只取数值，<code>sum</code> 将它们相加。这里策略可以提出错误总和，运行时保留独立复算的权力。</li>
+<li><code>policy(notes.copy(), mode)</code> 给策略浅拷贝。示例值都是不可变整数。如果值是嵌套列表，浅拷贝仍共享内部对象，不能作为安全隔离。</li>
+</ul>
+<h3>为什么事件先进入列表，细节后来才出现</h3>
+<p>程序创建 event 字典后立即把它放进 trace，再用 <code>event.update</code> 填入已验证的动作。列表里引用的是同一个字典，因此最终能看到新增字段。这解释了未知操作为何留下 invalid 事件，却没有任何原始工具输入。若把同一个字典放在循环外反复修改，旧事件也会跟着变化。每轮都应新建事件对象。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>运行方式</th>
+<th>先预测</th>
+<th>对照现象与处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>normal，预算 2</td>
+<td>读完就能提交吗</td>
+<td>limit，已经收齐但少一次提交</td>
+</tr>
+<tr>
+<td>repeat</td>
+<td>重复是否会使合计增加</td>
+<td>三次 A，按键覆盖，不会出现三个 12 相加</td>
+</tr>
+<tr>
+<td>unknown</td>
+<td>策略建议 publish</td>
+<td>denied，未查资料也没有发布能力</td>
+</tr>
+<tr>
+<td>dirty</td>
+<td>B 返回过期描述文字</td>
+<td>bad_data，拒绝进入 notes。类型合格也可能过期，真实工具还要检查时间戳与版本</td>
+</tr>
+</tbody>
+</table></div>
+<h3>把模拟策略换掉</h3>
+<p>在仓库根目录运行 <code>python</code>，进入交互解释器后输入下面这段。<code>lambda</code> 表示临时函数，<code>*_</code> 接收并忽略传入参数。</p>
+<pre><code class="language-python">from labs.loop import run
+status, events = run(policy=lambda *_: {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: 20})
+assert status == &quot;unverified&quot;
+assert len(events) == 1
+print(status)
+</code></pre>
+<p>不改变执行器就能测试模型犯错，意味着以后可以把真实模型适配器放在同一个入口。接入时需要补模型调用截止时间、响应解析失败与预算计量，不给模型读取底层 source 的能力。</p>
+<h2 id="s3">🟠 进阶篇 · 读真实实现，再制造一次故障</h2>
+<p>在 <a href="https://github.com/huggingface/smolagents/blob/e31bf18292d54d7708759a6b026f88f7cf06b6cc/src/smolagents/agents.py#L438-L542">smolagents 的 run</a> 找到任务进入记忆的位置。以下按固定提交静态跟读，未在本实验运行上游模型。</p>
+<ol>
+<li><a href="https://github.com/huggingface/smolagents/blob/e31bf18292d54d7708759a6b026f88f7cf06b6cc/src/smolagents/agents.py#L542-L614">外层循环 542–614 行</a>的两个条件分别跟踪“是否已经返回最终答案”和“当前步号是否仍在上限内”。最后一轮没完成时还会走专门的上限处理。我们的 limit 直接返回，不能假设二者总调用成本相同。</li>
+<li><a href="https://github.com/huggingface/smolagents/blob/e31bf18292d54d7708759a6b026f88f7cf06b6cc/src/smolagents/agents.py#L1276-L1305">工具调用步骤 1276 行起</a>先从步骤记忆构建消息，再把输入记录在当前步骤中。若下一轮仍在重复动作，应先验证观察是否进入消息，再讨论提示词。</li>
+<li>回到外层，在遍历步骤输出时寻找最终答案标记和额外检查。普通工具输出不能直接结束任务。观察异常分支与 finally 如何保留步骤信息。流式消费者中途停止也需要设计独立的取消与记录机制。</li>
+</ol>
+<p><strong>断点练习。</strong> 用 <code>python -m pdb labs/loop.py repeat</code> 启动，依次输入 <code>b run</code>、<code>c</code>，再用 <code>l</code> 查看当前源码，<code>n</code> 单步越过赋值，执行 <code>p notes</code> 和 <code>p trace</code>。把断点放在写入 notes 后，比较第二轮键数和事件数。<code>q</code> 退出。若命令在函数尚未定义时不能解析名称，用 <code>l</code> 找到 run 内第一条赋值，改用 <code>b 行号</code>。</p>
+<p><strong>二次开发任务。</strong> 仅对这个内容固定的只读数据源，在相同动作连续两次且观察无变化时提前返回 stalled。先新增测试，要求 repeat 用两步停，normal 仍是三步。轮询外部作业时相同结果可能只是尚未完成，此规则不能无条件套用。比较改动前后的决策次数和成功率。若一次模型调用假设耗时 300 ms，少一次串行调用最多直接节约这 300 ms，仍需计入工具和网络耗时。</p>
+<h2 id="s4">🔴 架构篇 · 谁负责决策，谁可以拒绝</h2>
+<p>策略提出候选动作，Harness 保管预算、当前步骤和允许范围，Tool 校验并执行，验收器检查证据。若动作从只读变成“向客户发送报告”，应把接收人、附件版本和费用作为确认的一部分。用户改了附件，旧确认就不再覆盖新动作。即使模型仍建议发送，也要暂停。</p>
+<p>固定流程更容易估算成本，开放循环更适合补查缺失资料。对本例可先用固定规则收集必需材料，再让模型选择是否需要补充说明。若有十份互不依赖的资料，允许有限并发读取，汇合时按文件 ID 核对，不能用最先返回的十个响应替代十个唯一对象。失败时保留已验证观察和停止原因，转入下一课的持久化协议。</p>
+<p>假设每轮重新发送 100 个固定 token，每次读取又追加 50 个 token。三轮输入共 <code>100 + 150 + 200 = 450</code> 个 token，尚未含输出。随着轮次增加，重复携带历史会放大成本。优先保留原始目标、授权限制、来源和经验证结果，原文按需取回。按任务统计正确完成比例和每次成功成本，避免用减少调用次数掩盖拒绝过多。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　观察和动作分别是什么？三次读 A 为什么不算完成？</li>
+<li><strong>L2</strong>　先读 B 再读 A，列出每步后的状态。预算为 2 时停在哪里？</li>
+<li><strong>L3</strong>　写一个倒序策略，让现有四项测试仍通过，另断言第一步读取 B。提交策略和测试。</li>
+<li><strong>L4</strong>　实现 stalled，保存修改前后轨迹。设计一个不该提前停止的反例。</li>
+<li><strong>L5</strong>　画出批量查询和对外发送的授权边界，写明取消时哪些动作仍可能生效。</li>
+<li><strong>面试追问</strong>　为什么设置最大步数仍然可能等一整晚？分别为模型、工具和整次任务设计超时。</li>
+</ul>
+<p><a href="loop-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre><code>&quot;&quot;&quot;只读资料助手。运行 python labs/loop.py normal。&quot;&quot;&quot;
+import argparse
+
+
+def decide(notes, mode):
+    &quot;&quot;&quot;模拟模型。只申请动作，不能直接读资料。&quot;&quot;&quot;
+    if mode == &quot;repeat&quot;:
+        return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: &quot;A&quot;}
+    if mode == &quot;unknown&quot;:
+        return {&quot;op&quot;: &quot;publish&quot;, &quot;key&quot;: &quot;A&quot;}
+    for key in (&quot;A&quot;, &quot;B&quot;):
+        if key not in notes:
+            return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: key}
+    return {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: sum(notes.values())}
+
+
+def run(mode=&quot;normal&quot;, budget=3, policy=decide):
+    source = {&quot;A&quot;: 12, &quot;B&quot;: 8}
+    if mode == &quot;dirty&quot;:
+        source[&quot;B&quot;] = &quot;昨天的八页&quot;
+    notes, trace = {}, []
+
+    # 每次决策都要消耗额度，包括最后一次提交结果。
+    for step in range(1, budget + 1):
+        action = policy(notes.copy(), mode)
+        event = {&quot;step&quot;: step, &quot;op&quot;: &quot;invalid&quot;}
+        trace.append(event)
+        if not isinstance(action, dict):
+            return &quot;invalid&quot;, trace
+        if action.get(&quot;op&quot;) == &quot;finish&quot;:
+            event[&quot;op&quot;] = &quot;finish&quot;
+            total = action.get(&quot;total&quot;)
+            if (set(action) != {&quot;op&quot;, &quot;total&quot;} or notes.keys() != source.keys()
+                    or type(total) is not int or total != sum(notes.values())):
+                return &quot;unverified&quot;, trace
+            event[&quot;total&quot;] = total
+            return &quot;done&quot;, trace
+        key = action.get(&quot;key&quot;)
+        if (set(action) != {&quot;op&quot;, &quot;key&quot;} or action.get(&quot;op&quot;) != &quot;read&quot;
+                or not isinstance(key, str) or key not in source):
+            return &quot;denied&quot;, trace
+        event.update(op=&quot;read&quot;, key=key)
+        value = source[key]
+        if type(value) is not int or value &lt; 0:
+            return &quot;bad_data&quot;, trace
+        notes[key] = value
+        event[&quot;observed&quot;] = value
+    return &quot;limit&quot;, trace
+
+
+if __name__ == &quot;__main__&quot;:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(&quot;mode&quot;, choices=[&quot;normal&quot;, &quot;repeat&quot;, &quot;unknown&quot;, &quot;dirty&quot;],
+                        nargs=&quot;?&quot;, default=&quot;normal&quot;)
+    parser.add_argument(&quot;--budget&quot;, type=int, default=3)
+    args = parser.parse_args()
+    status, events = run(args.mode, args.budget)
+    for row in events:
+        print(row)
+    print(status)
+</code></pre></details><details id="test"><summary>自动测试 · tests</summary><pre><code>import unittest
+from labs.loop import run
+
+
+class LoopTests(unittest.TestCase):
+    def test_trace(self):
+        result, log = run()
+        self.assertEqual(result, &quot;done&quot;)
+        self.assertEqual([r[&quot;op&quot;] for r in log], [&quot;read&quot;, &quot;read&quot;, &quot;finish&quot;])
+        self.assertEqual(log[-1][&quot;total&quot;], 20)
+
+    def test_bound(self):
+        self.assertEqual(run(budget=0), (&quot;limit&quot;, []))
+        self.assertEqual(run(budget=2)[0], &quot;limit&quot;)
+        self.assertEqual(len(run(&quot;repeat&quot;, 5)[1]), 5)
+        self.assertEqual(run(&quot;repeat&quot;)[0], &quot;limit&quot;)
+
+    def test_bad_results(self):
+        self.assertEqual(run(&quot;dirty&quot;)[0], &quot;bad_data&quot;)
+        self.assertEqual(run(&quot;unknown&quot;)[0], &quot;denied&quot;)
+        self.assertEqual(run(policy=lambda *_: None)[0], &quot;invalid&quot;)
+        self.assertEqual(run(policy=lambda *_: {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: 20})[0],
+                         &quot;unverified&quot;)
+
+    def test_false_total(self):
+        def wrong(notes, mode):
+            if len(notes) == 2:
+                return {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: 21}
+            return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: &quot;BA&quot;[len(notes)]}
+        self.assertEqual(run(policy=wrong)[0], &quot;unverified&quot;)
+</code></pre></details><a class="primary" href="recovery.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

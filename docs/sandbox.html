@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>47｜沙箱：给助手一张用完能收走的工作台 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
+    <a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" aria-current=page>47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#s0">🟢 基础篇 · 为什么另建文件夹还不够</a><a href="#s1">🔵 原理篇 · 从故障推导生命周期</a><a href="#s2">🟡 实践篇 · 亲手制造三种结果</a><a href="#s3">🟠 进阶篇 · 从 Docker SDK 的调用链找等待点</a><a href="#s4">🔴 架构篇 · 何时给 Agent 一台独立电脑</a><a href="#s5">自测、面试与交付</a></nav></aside>
+    <article><div class="eyebrow">实验 03　/　Sandbox　 ·　 CH.47</div><h1>47｜沙箱：给助手一张用完能收走的工作台</h1>
+<blockquote>
+<p>报告已经存好。现在请助手把 <code>pages=20</code> 转成大写预览。假如转换程序卡住、异常退出，或者在目录中留下文件，下一次任务会看到什么？我们会从一个可控的子进程出发，逐项增加约束，再对照 Docker。</p>
+</blockquote>
+<p><strong>准备</strong>　前半段为 Lab 1，Python 3.10 以上，零网络、零 API 费用。后半段为 Lab 3，需要已经配置好的 Linux 容器环境和本地镜像。可以先做前半段。所有实验只运行给出的固定可信程序，不接收用户上传的代码。</p>
+<h2 id="s0">🟢 基础篇 · 为什么另建文件夹还不够</h2>
+<p>假设两名同学先后使用同一张桌子。给每人一个文件夹，可以避免作业混在一起。如果桌旁的柜子都没上锁，换一个文件夹不会限制他们能拿到的东西。操作系统中，文件夹负责组织文件，权限、运行身份与隔离机制才决定能访问哪些资源。</p>
+<p><strong>进程（Process）</strong> 是正在运行的程序实例，拥有自己的地址空间。父进程负责发任务，子进程负责处理。子进程崩溃后父进程通常还能收到退出码。<strong>工作目录（Working Directory）</strong> 是解析相对路径的起点。<strong>环境变量（Environment Variable）</strong> 是传给进程的一组配置，例如临时文件位置。<strong>沙箱（Sandbox）</strong> 是限制程序能用哪些资源、能产生哪些影响的运行环境。它需要具体的边界与验证方法。</p>
+<p>独立的 Git Worktree 可以让两位开发者在不同目录编辑同一个仓库的分支。它们仍共用 Git 对象和部分配置。独立 Python 进程也可能拥有与父进程相同的系统权限。这两种机制适合管理工作空间，不能直接承担不可信代码的安全隔离。</p>
+<h3>给每次工作写一份清单</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>问题</th>
+<th>这次实验的答案</th>
+<th>怎样验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>允许什么输入</td>
+<td>一行虚构页数</td>
+<td>换一个无效模式，父进程拒绝启动</td>
+</tr>
+<tr>
+<td>必须留下什么</td>
+<td>一行预览或明确失败原因</td>
+<td>核对标准输出和退出码</td>
+</tr>
+<tr>
+<td>最多等多久</td>
+<td>默认等子进程 2 秒</td>
+<td>固定休眠 5 秒，预期 timeout</td>
+</tr>
+<tr>
+<td>哪些要回收</td>
+<td>临时工作目录和直接子进程</td>
+<td>三条路径结束后检查目录为空</td>
+</tr>
+<tr>
+<td>尚未约束什么</td>
+<td>本机文件访问能力、网络、内存和进程树</td>
+<td>不能声称已实现安全容器</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s1">🔵 原理篇 · 从故障推导生命周期</h2>
+<p>如果每次都写 <code>input.txt</code>，两个任务在同一目录同时执行就可能互相覆盖。每次申请唯一目录解决命名冲突。如果转换逻辑永远不返回，必须把等待放到任务之外，让父进程有机会观察时钟。如果执行失败还读取上次的结果，就会把旧输出当作新答案。因此先核对本次退出码，再决定是否接收输出。</p>
+<pre><code class="language-text">父进程    分配临时目录 → 写入本次输入 → 启动固定程序 → 等待
+                                                        │
+子进程                             读取 → 转换 → 退出 ──┤
+                                                        ↓
+父进程                  回收工作目录 ← 分类结果 ← 成功 / 异常 / 超时
+</code></pre>
+<p>读图时把“业务结果”和“资源回收”分开。业务失败仍要清理目录。若报告要长期保存，就在清理前把校验过的产物交给外部持久化模块。实验只在内存中带走输出文本。恢复时从上一课的已确认草稿重建输入，无需保留整个工作台。</p>
+<h3>这段时间到底花在哪里</h3>
+<p>串行情况下，总时间约等于准备目录、启动进程、等待程序、校验输出和清理之和。若准备与启动共 180 毫秒，转换 20 毫秒，回收 50 毫秒，总计 250 毫秒。将转换加速一倍只降到 240 毫秒。预热工作环境可能收益更大，但切换租户前必须验证清理和权限重置。上面的数字用于计算练习。</p>
+<section id="lab" data-lab="sandbox"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>分配</span><span data-node="1"><i>2</i>执行</span><span data-node="2"><i>3</i>清理</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 亲手制造三种结果</h2>
+<p>从仓库根目录执行下列命令。先读每个模式名称，试着写下预测，再观察输出。</p>
+<pre><code class="language-bash">python labs/sandbox.py normal
+python labs/sandbox.py fail
+python labs/sandbox.py slow
+python -m unittest discover -s tests -p test_sandbox.py -v
+</code></pre>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>模式</th>
+<th>子进程的动作</th>
+<th>主程序打印</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>normal</td>
+<td>读取 input.txt 并转大写</td>
+<td>PAGES=20</td>
+</tr>
+<tr>
+<td>fail</td>
+<td>提前退出，状态码 7</td>
+<td>exit=7</td>
+</tr>
+<tr>
+<td>slow</td>
+<td>睡眠 5 秒，超过等待预算</td>
+<td>timeout</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>exit=7</code> 是本例自定义的子进程失败信号。外层脚本处理了异常路径并打印文本，所以外层命令自身可以正常结束。真正接入工作队列时，要传递结构化结果，不能仅凭父程序退出为 0 就标记业务成功。</p>
+<h3>沿着 sandbox.py 读一遍</h3>
+<p>完整实现见 <a href="#code">sandbox.py</a>。读者可用两列笔记分别记录父进程和子进程看到的数据。</p>
+<ol>
+<li><code>PROGRAM</code> 是固定 Python 源码字符串。<code>mode</code> 从三个允许值选择分支。参数使用列表传入，启动时不经过命令解释器。程序不把用户输入拼到源代码里。</li>
+<li><code>TemporaryDirectory(dir=root)</code> 在指定根下申请一个临时子目录。<code>with</code> 管理它的退出清理。即使函数中途 return，正常离开 with 块时仍会尝试删除该目录。</li>
+<li><code>Path(work, &quot;input.txt&quot;)</code> 指向本次输入，写入时明确使用 UTF-8。程序把工作目录设为 work，子进程使用相对路径就能找到自己的文件。</li>
+<li><code>sys.executable</code> 指向当前 Python。<code>-I</code> 启用 Python 的隔离模式，减少外部 Python 配置影响，<code>-B</code> 跳过字节码缓存，<code>-S</code> 跳过 site 初始化。这些选项不限制操作系统权限。</li>
+<li><code>env</code> 只传入本例需要的临时目录配置和 Windows 启动所需的 SystemRoot。<code>stdin=DEVNULL</code> 防止等待键盘输入。<code>capture_output=True</code> 把标准输出和错误分别收集。真实长日志应限制大小或分段写入，此处只有一行固定输出。</li>
+<li><code>subprocess.run</code> 在等待超时后处理直接子进程并抛出 TimeoutExpired。父进程捕获后返回 timeout。这个参数不保证创建进程阶段一定可以中断，也没有承诺清理所有孙进程。生产实现需要让资源管理器控制整个执行单元。</li>
+<li>成功时用 <code>strip()</code> 去掉末尾换行。若空白本身是业务数据，就不能这样处理，例如原样导出带缩进的代码。</li>
+</ol>
+<h3>自己证明清理发生了</h3>
+<p>在项目根目录启动 Python，将下列内容作为一个小程序运行。外层目录只用于观察，内层由 render 自行创建并清理。</p>
+<pre><code class="language-python">from pathlib import Path
+from tempfile import TemporaryDirectory
+from labs.sandbox import render
+
+Path(&quot;.local/tmp&quot;).mkdir(parents=True, exist_ok=True)
+with TemporaryDirectory(dir=&quot;.local/tmp&quot;) as folder:
+    root = Path(folder)
+    for mode in (&quot;normal&quot;, &quot;fail&quot;, &quot;slow&quot;):
+        print(mode, render(mode, root))
+        assert list(root.iterdir()) == []
+</code></pre>
+<p>测试只确认正常退出、受控异常与超时后的目录状态。如果父进程本身突然消失，with 没有机会完成清理。运营系统要给工作区记录任务所有者、租期与到期时间，回收时核对任务是否仍有效，避免误清正在工作的实例。</p>
+<h3>再加一层 Docker 约束</h3>
+<p>以下是供有 Docker 的读者复现的 Bash 实验，要求已有 <code>python:3.12-slim</code> Linux 镜像。<code>--pull=never</code> 不会自动下载。先确认当前 Docker 上下文确实是自己的实验环境。若镜像缺失或服务不可用，记录环境限制，零基础路径到此仍可完成。</p>
+<pre><code class="language-bash">docker context show
+docker image inspect python:3.12-slim --format '{{.Id}}'
+docker run --rm --pull=never --network=none --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=16m --memory=128m --cpus=0.5 \
+  --pids-limit=32 --cap-drop=ALL --security-opt=no-new-privileges \
+  --user=65534:65534 python:3.12-slim python -I -B -c 'from pathlib import Path
+p = Path(&quot;/tmp/input.txt&quot;)
+p.write_text(&quot;pages=20&quot;)
+print(p.read_text().upper())'
+</code></pre>
+<p>预期输出 PAGES=20。记录镜像 ID，标签可能随时间变化。这里没有挂载宿主项目、个人主目录或 Docker 控制接口。根文件系统只读，/tmp 使用大小受限的临时内存文件系统。非特权身份、移除额外能力、限制新权限、网络、进程数、CPU 与内存分别缩小允许范围。<code>--network=none</code> 仍有回环设备。<code>--rm</code> 在容器退出时移除容器，不能代替任务超时控制。</p>
+<p><strong>对照实验。</strong> 保持其他项不变，将写入点从 /tmp 改为容器根下的 /input.txt，预期写入失败。检查具体报错，普通用户本来就可能无权写根目录，所以单次失败不能独立证明只读标志生效。另用容器配置记录核对真实限制，不要为验证而提高权限。</p>
+<h2 id="s3">🟠 进阶篇 · 从 Docker SDK 的调用链找等待点</h2>
+<p>阅读 <a href="https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/models/containers.py#L535-L568">Docker SDK for Python 的 run 入口</a>和<a href="https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/models/containers.py#L868-L912">实际执行路径</a>。这是固定提交的静态研读，命令行实验与 Python SDK 是不同入口。</p>
+<ol>
+<li>创建容器时若缺少镜像，示例版本的高层 run 会尝试拉取后再创建。对照本课命令行选择的禁止自动拉取，解释为什么同一镜像名在两种调用下会表现不同。</li>
+<li>start 后若启用 detach，会直接返回容器对象。此时只确认已启动，获取完成状态是调用者的责任。同步路径还会根据日志驱动决定怎样收集输出。</li>
+<li>wait 返回状态码，随后处理日志和移除，再按状态决定是否报错。若控制面请求在途中断开，客户端看不到响应不代表容器已被移除，需要用任务标识对账。</li>
+</ol>
+<p><strong>调试练习。</strong> 从 <code>python -m pdb labs/sandbox.py fail</code> 进入，<code>l</code> 列源码，给检查 returncode 的行加断点，用 <code>p result.returncode</code> 与 <code>p result.stdout</code> 对照，继续到退出后再查临时目录。扩展练习用 <code>time.perf_counter()</code> 记录启动前、返回后和清理后三个时刻。保持同一程序和输入，各试若干次，单列冷启动与中位数。测到的整段等待含创建和执行，不要把它全部记成转换时间。</p>
+<h2 id="s4">🔴 架构篇 · 何时给 Agent 一台独立电脑</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>环境</th>
+<th>可以提供</th>
+<th>需要额外验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>进程与独立工作目录</td>
+<td>任务命名空间、退出状态和短期文件</td>
+<td>仍受宿主账户权限支配，只用于可信任务</td>
+</tr>
+<tr>
+<td>容器</td>
+<td>命名空间、文件视图与资源控制</td>
+<td>共享宿主内核，配置、运行时和宿主维护仍然重要</td>
+</tr>
+<tr>
+<td>VM 或 MicroVM</td>
+<td>独立客体内核与虚拟硬件边界</td>
+<td>启动、镜像更新、设备支持与内存成本</td>
+</tr>
+<tr>
+<td>浏览器或虚拟桌面</td>
+<td>用户可见的交互与受控操作界面</td>
+<td>窗口焦点、会话归属、授权过期、隐私与用户接管</td>
+</tr>
+</tbody>
+</table></div>
+<p>为什么浏览器本身不等于一台隔离电脑？浏览器上下文可以分开网站数据，却仍依赖下方进程与宿主的资源控制。对照 <a href="https://github.com/alibaba/OpenSandbox/blob/7dcae998717577737933d923568f128adea4dc2e/README.md">OpenSandbox 的运行后端和生命周期</a>，将控制面划分为申请、就绪、执行、暂停、恢复、销毁。热池缩短等待，但空闲实例也占资源。记录申请到真正能运行第一条命令的时长，不能只测 API 应答。</p>
+<p>长任务遇到登录过期，先保存最后一项已确认的业务动作，提醒用户在原服务重新授权。恢复时检查租户、任务版本、权限与回执。快照可以恢复运行环境，不能撤销已经提交的业务动作，也不能自动恢复过期授权。状态失配就停在确认页。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　进程、工作目录、容器各负责什么？</li>
+<li><strong>L2</strong>　画出超时后父子进程与临时文件的变化。父进程被突然终止会怎样？</li>
+<li><strong>L3</strong>　新增一个合法输入为空的模式，要求它明确报错，并给出清理断言。</li>
+<li><strong>L4</strong>　分别记录五次冷、暖启动或说明无法测量的原因，指出自己的计时覆盖哪些阶段。</li>
+<li><strong>L5</strong>　为同一用户的可信格式转换和跨租户工作平台选不同执行环境，写清复用、回收和预算。</li>
+<li><strong>面试追问</strong>　任务从快照成功恢复，为什么仍不能直接点击提交？</li>
+</ul>
+<p><a href="sandbox-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre><code>&quot;&quot;&quot;仅执行仓库写死的可信教学程序。临时目录不构成安全边界。&quot;&quot;&quot;
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+PROGRAM = &quot;&quot;&quot;import pathlib, sys, time
+if sys.argv[1] == &quot;slow&quot;:
+    time.sleep(5)
+if sys.argv[1] == &quot;fail&quot;:
+    sys.exit(7)
+print(pathlib.Path(&quot;input.txt&quot;).read_text(encoding=&quot;utf8&quot;).upper())
+&quot;&quot;&quot;
+
+
+def render(mode=&quot;normal&quot;, root=&quot;.local/tmp&quot;, timeout=2):
+    if mode not in (&quot;normal&quot;, &quot;slow&quot;, &quot;fail&quot;):
+        raise ValueError(&quot;unknown job&quot;)
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=root) as work:
+        Path(work, &quot;input.txt&quot;).write_text(&quot;pages=20&quot;, encoding=&quot;utf8&quot;)
+        env = {&quot;TEMP&quot;: work, &quot;TMP&quot;: work, &quot;TMPDIR&quot;: work}
+        if os.name == &quot;nt&quot;:
+            env[&quot;SystemRoot&quot;] = os.environ[&quot;SystemRoot&quot;]
+        try:
+            result = subprocess.run(
+                [sys.executable, &quot;-I&quot;, &quot;-B&quot;, &quot;-S&quot;, &quot;-c&quot;, PROGRAM, mode],
+                cwd=work, env=env, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return &quot;timeout&quot;
+        if result.returncode:
+            return f&quot;exit={result.returncode}&quot;
+        return result.stdout.strip()
+
+
+if __name__ == &quot;__main__&quot;:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(&quot;mode&quot;, nargs=&quot;?&quot;, default=&quot;normal&quot;,
+                        choices=(&quot;normal&quot;, &quot;slow&quot;, &quot;fail&quot;))
+    print(render(parser.parse_args().mode))
+</code></pre></details><details id="test"><summary>自动测试 · tests</summary><pre><code>import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from labs.sandbox import render
+
+
+class SandboxTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(&quot;.local/tmp&quot;)
+        root.mkdir(parents=True, exist_ok=True)
+        folder = TemporaryDirectory(dir=root)
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def tearDown(self):
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_normal(self):
+        self.assertEqual(render(root=self.root), &quot;PAGES=20&quot;)
+
+    def test_failure(self):
+        self.assertEqual(render(&quot;fail&quot;, self.root), &quot;exit=7&quot;)
+
+    def test_timeout(self):
+        self.assertEqual(render(&quot;slow&quot;, self.root, timeout=0.4), &quot;timeout&quot;)
+
+    def test_unknown(self):
+        with self.assertRaises(ValueError):
+            render(&quot;other&quot;, self.root)
+</code></pre></details><a class="primary" href="map.html">课程总览 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

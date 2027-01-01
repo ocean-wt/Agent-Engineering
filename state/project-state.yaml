@@ -1,0 +1,13 @@
+edition: "1.0-review"
+approved_phases: [0, 1, 2, 3]
+next_phase: 4
+status: awaiting_reader_review
+bulk_authoring_approved: false
+root: 'F:\workspace'
+repository: ocean-wt/Agent-Engineering
+main_directory: Agent-Engineering
+publish_branch: main
+tracks: [agent-core, pa-platform, agent-infra]
+curriculum: curriculum-state.yaml
+evidence: verification.yaml
+resume: ../project/PROGRESS.md

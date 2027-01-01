@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 31 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
+    <a href="loop.html" >14　任务循环</a><a href="recovery.html" aria-current=page>31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#s0">L1–L2</a><a href="#s1">L3</a><a href="#s2">L4–L5 与面试</a></nav></aside>
+    <article><h1>第 31 章参考答案</h1>
+<h2 id="s0">L1–L2</h2>
+<p>回执发送晚于数据库提交。before 恢复为 ready 和零份草稿，第二次创建。after 恢复为 done 和一份草稿，第二次只读旧结果。两条路径都要按持久任务号查询。</p>
+<h2 id="s1">L3</h2>
+<p>可在交互解释器运行以下输入冲突测试。内存库每次连接都不同，因此这里使用同一临时磁盘文件。</p>
+<pre><code class="language-python">from pathlib import Path
+from tempfile import TemporaryDirectory
+from labs.recovery import save
+
+Path(&quot;.local/tmp&quot;).mkdir(parents=True, exist_ok=True)
+with TemporaryDirectory(dir=&quot;.local/tmp&quot;) as folder:
+    p = Path(folder) / &quot;job.sqlite&quot;
+    save(p)
+    try:
+        save(p, pages=21)
+    except ValueError:
+        assert save(p) == (&quot;reused&quot;, &quot;pages=20&quot;)
+    else:
+        raise AssertionError(&quot;必须拒绝输入变化&quot;)
+</code></pre>
+<p>在初始化脚本中建表 <code>CREATE TABLE IF NOT EXISTS audit(job TEXT, kind TEXT, PRIMARY KEY(job,kind))</code>。在 ready 分支中，紧跟更新状态的语句执行 <code>db.execute(&quot;INSERT INTO audit VALUES (?, 'done')&quot;, (task,))</code>。提交前退出应为零事件，提交后和复跑均为一条。不要在该事务中再调用 executescript，以免意外改变提交边界。</p>
+<h2 id="s2">L4–L5 与面试</h2>
+<p>记录写事务申请和获得时刻、任务号、退出码与草稿计数。两个请求都成功时一个创建一个复用，锁忙超时只说明本次未获得写机会。核对已提交结果后再决定重试。外发状态未知显示最后确认时间、收件对象摘要和核对入口，暂停自动重发。对端没有幂等能力时更换本地数据库依然无法收回已发送的邮件。设计评审要看人工接管、重放范围、权限变化与审计证据。</p>
+<p><a href="recovery.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>
