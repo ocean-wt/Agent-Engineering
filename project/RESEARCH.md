@@ -25,3 +25,9 @@
 - [Exercism Python 的 two-fer 练习](https://github.com/exercism/python/tree/619ef744f099b5ca08997c3e7f341746177ac3f7/exercises/practice/two-fer)将实现与测试文件分开。样章在已有测试之外增加独立的题解核对程序，让读者能看见每个断言所对应的业务事实。
 
 本次只阅读公开说明和目录结构，未运行这两个平台或引入其运行环境。保留本地标准库实验，可以在断网时操作真实 SQLite 和子进程。
+
+## 代码阅读体验
+
+在 GitHub 检索并比较了 [Pygments](https://github.com/pygments/pygments/tree/cfca62e6e95136e48a255e8cbffb0bbe1d98456c) 和 [Shiki](https://github.com/shikijs/shiki)。现有站点用 Python 构建，因此采用 Pygments 2.19.2 在构建期标注词法类型，保留原文、行号与离线复制。读者浏览时无需加载第三方脚本。
+
+配色参照 VS Code 的 [Dark 基础色](https://github.com/microsoft/vscode/blob/19202fa5a840df09446f3f1804fb5ecf3e6a9d9e/extensions/theme-defaults/themes/dark_vs.json)和 [Dark+ 扩展色](https://github.com/microsoft/vscode/blob/19202fa5a840df09446f3f1804fb5ecf3e6a9d9e/extensions/theme-defaults/themes/dark_plus.json)。代码区使用 `#1E1E1E` 和 `#D4D4D4`，词法着色与编辑器的语言服务可能有差异。

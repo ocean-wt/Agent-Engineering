@@ -18,37 +18,37 @@
 <p>进程执行程序，工作目录为相对路径提供起点，容器可配置操作系统资源视图和限制。超时分支由父进程处理直接子进程，退出 with 时回收临时目录。父进程非正常终止可能遗留资源，需独立对账和租期机制，无法仅凭目录名判定过期。</p>
 <h2 id="s1">L3</h2>
 <p>在 render 的允许集合和命令行 choices 同时加入 empty。给该模式写入空字符串，在固定子程序中先读取输入，检查 <code>if not text.strip(): sys.exit(8)</code>，然后输出转换后的有效内容。将下面的方法加入现有测试类，tearDown 负责公共清理断言。</p>
-<pre><code class="language-python">def test_empty(self):
-    self.assertEqual(render(&quot;empty&quot;, self.root), &quot;exit=8&quot;)
-    self.assertEqual(list(self.root.iterdir()), [])
+<pre data-label="Python"><code class="language-python"><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_empty</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+    <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">render</span><span class="tok-p">(</span><span class="tok-s2">&quot;empty&quot;</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">root</span><span class="tok-p">),</span> <span class="tok-s2">&quot;exit=8&quot;</span><span class="tok-p">)</span>
+    <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">iterdir</span><span class="tok-p">()),</span> <span class="tok-p">[])</span>
 </code></pre>
 <p>也要保留拒绝未知模式的测试，不能为增加分支而放开任意输入。</p>
 <h3>可运行的计时与清理对照</h3>
 <p>把下面的代码另存为仓库根目录里的 <code>check_sandbox.py</code>，运行 <code>python -B check_sandbox.py</code>。实验只打印本机测量值，不能事先写死成某一毫秒数。</p>
-<pre><code class="language-python">from pathlib import Path
-from statistics import median
-from tempfile import TemporaryDirectory
-from time import perf_counter
-from labs.sandbox import render
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">statistics</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">median</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">time</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">perf_counter</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.sandbox</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">render</span>
 
-Path(&quot;.local/tmp&quot;).mkdir(parents=True, exist_ok=True)
-with TemporaryDirectory(dir=&quot;.local/tmp&quot;) as folder:
-    root = Path(folder)
-    timings = []
-    for i in range(6):
-        start = perf_counter()
-        result = render(&quot;normal&quot;, root)
-        elapsed = (perf_counter() - start) * 1000
-        assert result == &quot;PAGES=20&quot;
-        assert not list(root.iterdir())
-        timings.append(elapsed)
-    print(&quot;first_ms&quot;, round(timings[0], 1))
-    print(&quot;next_five_median_ms&quot;, round(median(timings[1:]), 1))
-    for mode, expected in [(&quot;fail&quot;, &quot;exit=7&quot;), (&quot;slow&quot;, &quot;timeout&quot;)]:
-        result = render(mode, root)
-        assert result == expected
-        assert not list(root.iterdir())
-        print(mode, result, &quot;clean&quot;)
+<span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+<span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+    <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span>
+    <span class="tok-n">timings</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+    <span class="tok-k">for</span> <span class="tok-n">i</span> <span class="tok-ow">in</span> <span class="tok-nb">range</span><span class="tok-p">(</span><span class="tok-mi">6</span><span class="tok-p">):</span>
+        <span class="tok-n">start</span> <span class="tok-o">=</span> <span class="tok-n">perf_counter</span><span class="tok-p">()</span>
+        <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-n">render</span><span class="tok-p">(</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">,</span> <span class="tok-n">root</span><span class="tok-p">)</span>
+        <span class="tok-n">elapsed</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-n">perf_counter</span><span class="tok-p">()</span> <span class="tok-o">-</span> <span class="tok-n">start</span><span class="tok-p">)</span> <span class="tok-o">*</span> <span class="tok-mi">1000</span>
+        <span class="tok-k">assert</span> <span class="tok-n">result</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;PAGES=20&quot;</span>
+        <span class="tok-k">assert</span> <span class="tok-ow">not</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">iterdir</span><span class="tok-p">())</span>
+        <span class="tok-n">timings</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">elapsed</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;first_ms&quot;</span><span class="tok-p">,</span> <span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">timings</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;next_five_median_ms&quot;</span><span class="tok-p">,</span> <span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">median</span><span class="tok-p">(</span><span class="tok-n">timings</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">:]),</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+    <span class="tok-k">for</span> <span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">expected</span> <span class="tok-ow">in</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;fail&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;exit=7&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;slow&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;timeout&quot;</span><span class="tok-p">)]:</span>
+        <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-n">render</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">root</span><span class="tok-p">)</span>
+        <span class="tok-k">assert</span> <span class="tok-n">result</span> <span class="tok-o">==</span> <span class="tok-n">expected</span>
+        <span class="tok-k">assert</span> <span class="tok-ow">not</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">iterdir</span><span class="tok-p">())</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-s2">&quot;clean&quot;</span><span class="tok-p">)</span>
 </code></pre>
 <p>最后两行应为 <code>fail exit=7 clean</code> 和 <code>slow timeout clean</code>。把后五次测量从小到大排列，排在第三位的数就是中位数。计时从调用 render 前到返回后，包含分配、启动、等待、回收，排除了后面的目录检查。要单独分析耗时，应在函数内部额外记录启动前、子进程返回后、离开 with 后的时间。</p>
 <h2 id="s2">L4–L5 与面试</h2>

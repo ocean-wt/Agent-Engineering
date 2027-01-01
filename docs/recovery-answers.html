@@ -18,57 +18,57 @@
 <p>回执发送晚于数据库提交。before 恢复为 ready 和零份草稿，第二次创建。after 恢复为 done 和一份草稿，第二次只读旧结果。两条路径都要按持久任务号查询。</p>
 <h2 id="s1">L3</h2>
 <p>可在交互解释器运行以下输入冲突测试。内存库每次连接都不同，因此这里使用同一临时磁盘文件。</p>
-<pre><code class="language-python">from pathlib import Path
-from tempfile import TemporaryDirectory
-from labs.recovery import save
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.recovery</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">save</span>
 
-Path(&quot;.local/tmp&quot;).mkdir(parents=True, exist_ok=True)
-with TemporaryDirectory(dir=&quot;.local/tmp&quot;) as folder:
-    p = Path(folder) / &quot;job.sqlite&quot;
-    save(p)
-    try:
-        save(p, pages=21)
-    except ValueError:
-        assert save(p) == (&quot;reused&quot;, &quot;pages=20&quot;)
-    else:
-        raise AssertionError(&quot;必须拒绝输入变化&quot;)
+<span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+<span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+    <span class="tok-n">p</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;job.sqlite&quot;</span>
+    <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">p</span><span class="tok-p">)</span>
+    <span class="tok-k">try</span><span class="tok-p">:</span>
+        <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">p</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">21</span><span class="tok-p">)</span>
+    <span class="tok-k">except</span> <span class="tok-ne">ValueError</span><span class="tok-p">:</span>
+        <span class="tok-k">assert</span> <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">p</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">)</span>
+    <span class="tok-k">else</span><span class="tok-p">:</span>
+        <span class="tok-k">raise</span> <span class="tok-ne">AssertionError</span><span class="tok-p">(</span><span class="tok-s2">&quot;必须拒绝输入变化&quot;</span><span class="tok-p">)</span>
 </code></pre>
 <p>在初始化脚本中建表 <code>CREATE TABLE IF NOT EXISTS audit(job TEXT, kind TEXT, PRIMARY KEY(job,kind))</code>。在 ready 分支中，紧跟更新状态的语句执行 <code>db.execute(&quot;INSERT INTO audit VALUES (?, 'done')&quot;, (task,))</code>。提交前退出应为零事件，提交后和复跑均为一条。不要在该事务中再调用 executescript，以免意外改变提交边界。</p>
 <h3>给两个故障点做一次自动验收</h3>
 <p>将下面的代码保存为仓库根目录的 <code>check_recovery.py</code>，执行 <code>python -B check_recovery.py</code>。每次都新建独立实验库，不会碰之前保存的报告。外层程序把故障放进子进程，这样即使子进程立即退出，验收程序仍能查库。</p>
-<pre><code class="language-python">from contextlib import closing
-from pathlib import Path
-from tempfile import TemporaryDirectory
-import sqlite3
-import subprocess
-import sys
-from labs.recovery import save
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">contextlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">closing</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+<span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+<span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">subprocess</span>
+<span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sys</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.recovery</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">save</span>
 
-def inspect(path):
-    with closing(sqlite3.connect(path)) as db:
-        row = db.execute(
-            &quot;SELECT phase, count(job) FROM jobs LEFT JOIN drafts ON id=job &quot;
-            &quot;GROUP BY id, phase&quot;
-        ).fetchone()
-        return row
+<span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">inspect</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">):</span>
+    <span class="tok-k">with</span> <span class="tok-n">closing</span><span class="tok-p">(</span><span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">))</span> <span class="tok-k">as</span> <span class="tok-n">db</span><span class="tok-p">:</span>
+        <span class="tok-n">row</span> <span class="tok-o">=</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span>
+            <span class="tok-s2">&quot;SELECT phase, count(job) FROM jobs LEFT JOIN drafts ON id=job &quot;</span>
+            <span class="tok-s2">&quot;GROUP BY id, phase&quot;</span>
+        <span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">()</span>
+        <span class="tok-k">return</span> <span class="tok-n">row</span>
 
-Path(&quot;.local/tmp&quot;).mkdir(parents=True, exist_ok=True)
-with TemporaryDirectory(dir=&quot;.local/tmp&quot;) as folder:
-    for mode, code, initial, first in [
-        (&quot;before&quot;, 21, (&quot;ready&quot;, 0), &quot;created&quot;),
-        (&quot;after&quot;, 22, (&quot;done&quot;, 1), &quot;reused&quot;),
-    ]:
-        path = Path(folder) / (mode + &quot;.sqlite&quot;)
-        child = subprocess.run(
-            [sys.executable, &quot;-B&quot;, &quot;labs/recovery.py&quot;, mode, &quot;--db&quot;, str(path)],
-            timeout=10,
-        )
-        assert child.returncode == code
-        assert inspect(path) == initial
-        assert save(path) == (first, &quot;pages=20&quot;)
-        assert save(path) == (&quot;reused&quot;, &quot;pages=20&quot;)
-        assert inspect(path) == (&quot;done&quot;, 1)
-        print(mode, initial, first, inspect(path))
+<span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+<span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+    <span class="tok-k">for</span> <span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">code</span><span class="tok-p">,</span> <span class="tok-n">initial</span><span class="tok-p">,</span> <span class="tok-n">first</span> <span class="tok-ow">in</span> <span class="tok-p">[</span>
+        <span class="tok-p">(</span><span class="tok-s2">&quot;before&quot;</span><span class="tok-p">,</span> <span class="tok-mi">21</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">),</span> <span class="tok-s2">&quot;created&quot;</span><span class="tok-p">),</span>
+        <span class="tok-p">(</span><span class="tok-s2">&quot;after&quot;</span><span class="tok-p">,</span> <span class="tok-mi">22</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">),</span> <span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">),</span>
+    <span class="tok-p">]:</span>
+        <span class="tok-n">path</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-p">(</span><span class="tok-n">mode</span> <span class="tok-o">+</span> <span class="tok-s2">&quot;.sqlite&quot;</span><span class="tok-p">)</span>
+        <span class="tok-n">child</span> <span class="tok-o">=</span> <span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span>
+            <span class="tok-p">[</span><span class="tok-n">sys</span><span class="tok-o">.</span><span class="tok-n">executable</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;labs/recovery.py&quot;</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-s2">&quot;--db&quot;</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">)],</span>
+            <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">,</span>
+        <span class="tok-p">)</span>
+        <span class="tok-k">assert</span> <span class="tok-n">child</span><span class="tok-o">.</span><span class="tok-n">returncode</span> <span class="tok-o">==</span> <span class="tok-n">code</span>
+        <span class="tok-k">assert</span> <span class="tok-n">inspect</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-n">initial</span>
+        <span class="tok-k">assert</span> <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-n">first</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">)</span>
+        <span class="tok-k">assert</span> <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">)</span>
+        <span class="tok-k">assert</span> <span class="tok-n">inspect</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">initial</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-p">,</span> <span class="tok-n">inspect</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">))</span>
 </code></pre>
 <p>预期第一行从 <code>('ready', 0)</code> 经 created 到 <code>('done', 1)</code>，第二行从 <code>('done', 1)</code> 经 reused 回到相同状态。扩展了审计表后，在 inspect 中另查 <code>SELECT count(*) FROM audit WHERE kind='done'</code>。本练习每个库只有一个任务，因此断言这个计数始终等于草稿数即可。多任务库还要按任务号分别核对。</p>
 <h2 id="s2">L4–L5 与面试</h2>

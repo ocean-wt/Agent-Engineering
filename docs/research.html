@@ -12,7 +12,7 @@
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
 </div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
-    <a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#s0">怎样复核</a><a href="#s1">试读反馈后的教学方法调研</a></nav></aside>
+    <a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#s0">怎样复核</a><a href="#s1">试读反馈后的教学方法调研</a><a href="#s2">代码阅读体验</a></nav></aside>
     <article><h1>Phase 0 · 为什么选这六份资料</h1>
 <p>调研问题是如何让第一次写 Python 的人，先重现一次失败，再读懂成熟实现。检索 GitHub 的 <code>agent course language:python</code>、<code>langgraph in:name</code> 与沙箱相关项目，随后直接核对六个官方仓库的默认分支、归档标志、许可元数据和下列文件。查询时六者均未归档。以下链接固定到阅读时的提交，便于复查，不能据此推断此后的维护或兼容性。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
@@ -66,6 +66,9 @@
 <li><a href="https://github.com/exercism/python/tree/619ef744f099b5ca08997c3e7f341746177ac3f7/exercises/practice/two-fer">Exercism Python 的 two-fer 练习</a>将实现与测试文件分开。样章在已有测试之外增加独立的题解核对程序，让读者能看见每个断言所对应的业务事实。</li>
 </ul>
 <p>本次只阅读公开说明和目录结构，未运行这两个平台或引入其运行环境。保留本地标准库实验，可以在断网时操作真实 SQLite 和子进程。</p>
+<h2 id="s2">代码阅读体验</h2>
+<p>在 GitHub 检索并比较了 <a href="https://github.com/pygments/pygments/tree/cfca62e6e95136e48a255e8cbffb0bbe1d98456c">Pygments</a> 和 <a href="https://github.com/shikijs/shiki">Shiki</a>。现有站点用 Python 构建，因此采用 Pygments 2.19.2 在构建期标注词法类型，保留原文、行号与离线复制。读者浏览时无需加载第三方脚本。</p>
+<p>配色参照 VS Code 的 <a href="https://github.com/microsoft/vscode/blob/19202fa5a840df09446f3f1804fb5ecf3e6a9d9e/extensions/theme-defaults/themes/dark_vs.json">Dark 基础色</a>和 <a href="https://github.com/microsoft/vscode/blob/19202fa5a840df09446f3f1804fb5ecf3e6a9d9e/extensions/theme-defaults/themes/dark_plus.json">Dark+ 扩展色</a>。代码区使用 <code>#1E1E1E</code> 和 <code>#D4D4D4</code>，词法着色与编辑器的语言服务可能有差异。</p>
 </article></div></main>
 <footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>

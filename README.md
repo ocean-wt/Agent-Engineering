@@ -8,7 +8,7 @@
 
 这三个实验用同一份虚构资料，逐步回答上面的问题。每一课先从不可绕开的事实推导设计，再主动制造一次失败，最后对照真实框架源码。**本次是 Phase 0–3 评审版。全书规划 68 章，已有 3 篇完整样章，其余 65 章只有课程计划。**
 
-**自学版第 2 次试读**　第一次接触编程可以从[打开终端](https://ocean-wt.github.io/Agent-Engineering/loop.html#part1)开始。三篇正文按实验文件的真实行号逐段讲解。遇到一段读不懂的代码，先看下面对应行号的说明，再回到完整程序确认它前后的状态。题解都附有一份能直接运行的核对程序。
+**自学版第 3 次试读**　第一次接触编程可以从[打开终端](https://ocean-wt.github.io/Agent-Engineering/loop.html#part1)开始。三篇正文按实验文件的真实行号逐段讲解。遇到一段读不懂的代码，先看下面对应行号的说明，再回到完整程序确认它前后的状态。题解都附有一份能直接运行的核对程序。
 
 ## 从这里开始
 
@@ -19,6 +19,20 @@
 | 3 | [47 · 给助手一张用完能收走的工作台](docs/sandbox.md) | [让固定程序卡住](labs/sandbox.py)，检查退出与清理 | [题解](solutions/sandbox.md) |
 
 第一次学编程，先读三章的 🟢 基础篇和 🔵 原理篇，在网站选择场景，先猜下一步，再点按钮。已经会运行 Python，继续读 🟡 实践篇，把屏幕上的输出和预测逐项比较。做系统设计时，读 🟠 进阶篇的源码和故障分析，再用 🔴 架构篇的取舍回答 L5 题。
+
+## 用三章做出一个报告助手
+
+从 [核验输入](https://ocean-wt.github.io/Agent-Engineering/loop.html#project) 开始，在同一个练习文件里依次加入[断点恢复](https://ocean-wt.github.io/Agent-Engineering/recovery.html#project)和[生成预览](https://ocean-wt.github.io/Agent-Engineering/sandbox.html#project)。先让写死的 20 页触发测试失败，再跟着 B 的页数变化一路追到真实子进程。
+
+想直接运行[项目成品](report_demo.py)，在仓库根目录逐行执行。全程使用 Python 标准库和虚构数据。
+
+```bash
+python -B report_demo.py
+python -B report_demo.py
+python -B -m unittest discover -s tests -p test_report.py -v
+```
+
+全新数据库第一次输出 `created PAGES=25`，第二次输出 `reused PAGES=25`。数据库保存在 `.local/artifacts/demo.sqlite`。已有同编号草稿时直接复用。[五项集成测试](tests/test_report.py)在独立临时目录里检查输入变化、失败拦截、提交后退出、草稿冲突和预览重试。
 
 ## 在电脑上跑第一课
 

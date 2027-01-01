@@ -7,5 +7,5 @@ article: docs/loop.md
 lab: labs/loop.py
 test: tests/test_loop.py
 answers: solutions/loop.md
-tests_passed: 4
+tests_passed: 5
 next: reader_review

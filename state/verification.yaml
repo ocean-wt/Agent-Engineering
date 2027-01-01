@@ -1,10 +1,12 @@
-edition: "1.0-review.2"
+edition: "1.0-review.3"
 local:
   os: Windows
   python: "3.12.7"
-  tests: {command: "python -B -m unittest discover -s tests -v", passed: 12}
+  tests: {command: "python -B -m unittest discover -s tests -v", passed: 20}
   browser: {engine: Edge, widths_px: [390, 1366], pages: 9, scenarios: 11, result: passed}
-  build: {markdown-it-py: "3.0.0", PyYAML: "6.0.3"}
+  build: {markdown-it-py: "3.0.0", PyYAML: "6.0.3", Pygments: "2.19.2"}
+  code_display: {background: "#1e1e1e", themes: [light, dark], copy_source_match: true}
+  project: {path: report_demo.py, integration_tests: 5, rebuilt_from_chapters: true}
   review_check: "python -B scripts/check.py"
   answer_programs_passed: [loop, recovery, sandbox]
   debugging_verified: [loop_line_47, recovery_line_31]

@@ -17,41 +17,41 @@
 <h2 id="s0">L1–L2</h2>
 <p>read B 是动作，8 页是观察。按文件编号去重，三次 A 仍缺 B。倒序依次为 <code>{B:8}</code>、<code>{B:8,A:12}</code>、提交 20。两次决策用完就停在第二项，状态为 limit。</p>
 <h2 id="s1">L3 独立策略</h2>
-<pre><code class="language-python">from labs.loop import run
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.loop</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">run</span>
 
-def reverse(notes, mode):
-    for key in (&quot;B&quot;, &quot;A&quot;):
-        if key not in notes:
-            return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: key}
-    return {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: sum(notes.values())}
+<span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">reverse</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">):</span>
+    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">):</span>
+        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">notes</span><span class="tok-p">:</span>
+            <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">:</span> <span class="tok-n">key</span><span class="tok-p">}</span>
+    <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;total&quot;</span><span class="tok-p">:</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">())}</span>
 
-status, log = run(policy=reverse)
-assert status == &quot;done&quot; and log[0][&quot;key&quot;] == &quot;B&quot;
-assert log[-1][&quot;total&quot;] == 20
+<span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">log</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-n">reverse</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">status</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;done&quot;</span> <span class="tok-ow">and</span> <span class="tok-n">log</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">][</span><span class="tok-s2">&quot;key&quot;</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;B&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-n">log</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-mi">20</span>
 </code></pre>
 <h2 id="s2">L4 诊断</h2>
 <p>在给 event 写入 observed 之后、开启下一轮之前比较前一条。若 <code>len(trace) &gt;= 2</code> 且前一条的 key、observed 分别等于当前 key、value，则返回 stalled。旧版 repeat 三次 read 到 limit，新版两次 read 到 stalled。测试里原先对 repeat 的两个断言要随新契约更新，另保留预算 1 的 limit 用例。普通异步任务状态 pending 可能连续两轮相同，需保留截止时间与退避。</p>
 <h3>把改动做成可重复的对照</h3>
 <p>先把下面的程序保存为仓库根目录中的 <code>check_loop.py</code>，运行 <code>python -B check_loop.py</code>。它给固定只读案例加了一个记录器，先观察原程序第三次发起请求时看到了什么。修改执行器时再按前一段把检查放在第二次观察后，才能直接返回 stalled，避免多请求一次策略。</p>
-<pre><code class="language-python">from labs.loop import decide, run
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.loop</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">decide</span><span class="tok-p">,</span> <span class="tok-n">run</span>
 
-calls = []
+<span class="tok-n">calls</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
 
-def watch(notes, mode):
-    calls.append(notes.copy())
-    return decide(notes, mode)
+<span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">watch</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">):</span>
+    <span class="tok-n">calls</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">copy</span><span class="tok-p">())</span>
+    <span class="tok-k">return</span> <span class="tok-n">decide</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">)</span>
 
-status, events = run(&quot;repeat&quot;, policy=watch)
-assert (status, len(events)) == (&quot;limit&quot;, 3)
-assert calls == [{}, {&quot;A&quot;: 12}, {&quot;A&quot;: 12}]
-assert events[0][&quot;observed&quot;] == events[1][&quot;observed&quot;] == 12
-print(calls)
+<span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-s2">&quot;repeat&quot;</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-n">watch</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">))</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">calls</span> <span class="tok-o">==</span> <span class="tok-p">[{},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">12</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">12</span><span class="tok-p">}]</span>
+<span class="tok-k">assert</span> <span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">][</span><span class="tok-s2">&quot;observed&quot;</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-s2">&quot;observed&quot;</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-mi">12</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">calls</span><span class="tok-p">)</span>
 </code></pre>
 <p>输出 <code>[{}, {'A': 12}, {'A': 12}]</code>。从第三次调用的输入可以倒推出第二次读取没有新增信息。注意输入相同无法单独证明动作相同，完整判断还要核对事件里的编号和观察值。若要求改完后验证 stalled，可在本地副本的第 47 行之后、同一缩进下插入以下逻辑。</p>
-<pre><code class="language-python">if len(trace) &gt;= 2:
-    prev = trace[-2]
-    if prev.get(&quot;key&quot;) == key and prev.get(&quot;observed&quot;) == value:
-        return &quot;stalled&quot;, trace
+<pre data-label="Python"><code class="language-python"><span class="tok-k">if</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">)</span> <span class="tok-o">&gt;=</span> <span class="tok-mi">2</span><span class="tok-p">:</span>
+    <span class="tok-n">prev</span> <span class="tok-o">=</span> <span class="tok-n">trace</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">2</span><span class="tok-p">]</span>
+    <span class="tok-k">if</span> <span class="tok-n">prev</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;key&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-n">key</span> <span class="tok-ow">and</span> <span class="tok-n">prev</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;observed&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-n">value</span><span class="tok-p">:</span>
+        <span class="tok-k">return</span> <span class="tok-s2">&quot;stalled&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
 </code></pre>
 <p>改完后把上面测试里的预期更新为 <code>(&quot;stalled&quot;, 2)</code> 和 <code>[{}, {&quot;A&quot;: 12}]</code>。再断言 <code>run(&quot;normal&quot;)[0] == &quot;done&quot;</code> 和 <code>run(&quot;repeat&quot;, 1)[0] == &quot;limit&quot;</code>。只用旧测试验证新行为会误判，先写清哪些旧预期需要变化。</p>
 <h2 id="s3">L5 与面试</h2>

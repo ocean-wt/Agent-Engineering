@@ -7,5 +7,5 @@ article: docs/sandbox.md
 lab: labs/sandbox.py
 test: tests/test_sandbox.py
 answers: solutions/sandbox.md
-tests_passed: 4
+tests_passed: 5
 next: reader_review

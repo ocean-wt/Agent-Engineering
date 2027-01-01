@@ -64,7 +64,7 @@ for name in git("ls-files", "-z").decode("utf8").split("\0"):
             if token.type == "fence":
                 if token.info == "json":
                     json.loads(token.content)
-                if token.info in ("python", "python exercise"):
+                if token.info in ("python", "python exercise", "python project"):
                     ast.parse(token.content, filename=name)
 
 index = json.loads(files["docs/search.js"].removeprefix("window.bookIndex="))
@@ -86,6 +86,7 @@ require([key for key, _ in rows] == list(catalog) == ids, "Chapter order mismatc
 for key, title in rows:
     require(catalog[key]["title"] in title, f"Chapter title mismatch {key}")
 review = set()
+project_parts = []
 for track in state["tracks"]:
     item = data[f"state/{track}.yaml"]
     key = item["chapter"]
@@ -107,7 +108,12 @@ for track in state["tracks"]:
     for i in range(1, 6):
         require(f"L{i}" in article and f"L{i}" in answers, f"Missing L{i} in {key}")
     html = item["article"].replace(".md", ".html")
-    require({"lab", "walk", "code", "test"} <= pages[html].ids, html)
+    require({"lab", "walk", "code", "test", "project", "project-code", "project-test"}
+            <= pages[html].ids, html)
+    project_parts.extend(re.findall(r"```python project\n(.*?)\n```", article, re.S))
+    require('class="tok-' in files[html], f"Missing highlighting in {key}")
+require(len(project_parts) == 3 and "\n\n\n".join(project_parts) + "\n" == files["report_demo.py"],
+        "The three tutorial blocks must reproduce report_demo.py")
 require(review == {k for k in catalog if catalog[k]["status"] != "planned"}, "Review mismatch")
 require(len(pages) == data["state/verification.yaml"]["local"]["browser"]["pages"], "Page count")
 for asset in ("app.js", "style.css"):

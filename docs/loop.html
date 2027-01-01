@@ -12,7 +12,7 @@
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
 </div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
-    <a href="loop.html" aria-current=page>14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把回答和完成任务分开</a><a href="#s1">🔵 原理篇 · 从三个约束推出循环</a><a href="#s2">🟡 实践篇 · 跑出一条可信的轨迹</a><a href="#s3">🟠 进阶篇 · 读真实实现，再制造一次故障</a><a href="#s4">🔴 架构篇 · 谁负责决策，谁可以拒绝</a><a href="#s5">自测、面试与交付</a></nav></aside>
+    <a href="loop.html" aria-current=page>14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">串联项目</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把回答和完成任务分开</a><a href="#s1">🔵 原理篇 · 从三个约束推出循环</a><a href="#s2">🟡 实践篇 · 跑出一条可信的轨迹</a><a href="#s3">🟠 进阶篇 · 读真实实现，再制造一次故障</a><a href="#s4">🔴 架构篇 · 谁负责决策，谁可以拒绝</a><a href="#s5">自测、面试与交付</a></nav></aside>
     <article><div class="eyebrow">实验 01　/　Agent Loop　 ·　 CH.14</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 把回答和完成任务分开</a><a href="#s1">🔵 原理篇 · 从三个约束推出循环</a><a href="#s2">🟡 实践篇 · 跑出一条可信的轨迹</a><a href="#s3">🟠 进阶篇 · 读真实实现，再制造一次故障</a><a href="#s4">🔴 架构篇 · 谁负责决策，谁可以拒绝</a><a href="#s5">自测、面试与交付</a></details><h1>14｜Agent Loop：助手凭什么说自己做完了</h1>
 <blockquote>
 <p>任务是核对两份报告的总页数。A 有 12 页，B 有 8 页。即使助手蒙对了 20，没读过 B 也不能通过。我们会故意让它重复读取、越权、收到脏数据，观察运行时能否及时停下。</p>
@@ -27,20 +27,31 @@
 <li>输入 <code>python --version</code>，按回车。看到 Python 3.10 或更新版本即可。Windows 也可尝试 <code>py -3 --version</code>，其他系统可尝试 <code>python3 --version</code>。哪个能用，后面的 python 就换成哪个。没有可用版本时先做纸上与网页实验，安装可参考 <a href="https://docs.python.org/zh-cn/3/using/index.html">Python 官方中文文档</a>。</li>
 <li>单独运行下面这行。<code>-c</code> 表示让 Python 执行双引号里的一小段代码。看到 True 才说明找到了程序。</li>
 </ol>
-<pre><code class="language-bash">python -B -c &quot;from pathlib import Path; print(Path('labs/loop.py').is_file())&quot;
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;from pathlib import Path; print(Path(&#39;labs/loop.py&#39;).is_file())&quot;</span>
 </code></pre>
 <p>终端里出现 <code>PS</code> 或 <code>$</code> 提示符时，输入以 python 开头的命令。输入 <code>python</code> 并回车后，会看到 <code>&gt;&gt;&gt;</code>，这时才输入 Python 语句。不要复制提示符本身。多行代码中的缩进要保留，结束一个缩进块时多按一次回车。输入 <code>exit()</code> 可以回到终端。</p>
 <h3 id="part2">先认识三个会变化的东西</h3>
 <p>把下面三行逐行输入 <code>&gt;&gt;&gt;</code>。第一行给空登记表取名，第二行把 A 的页数写进去，第三行把这个值打印出来。</p>
-<pre><code class="language-python">notes = {}
-notes[&quot;A&quot;] = 12
-print(notes[&quot;A&quot;])
+<pre data-label="Python"><code class="language-python"><span class="tok-n">notes</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+<span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-mi">12</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">])</span>
 </code></pre>
 <p>把第二行的 12 改成 0 再运行后两行。你会看到 0。此时 <code>&quot;A&quot; in notes</code> 仍成立，A 已经查过，只是它没有正文。若你试着取 <code>notes[&quot;B&quot;]</code>，会遇到 KeyError，意思是表里根本没有 B。<strong>已知为零和从未查过，必须用两个状态表示。</strong> 实验结束后输入 <code>exit()</code>。</p>
 <p>你请同事查两份报告的页数。他说“总共 20 页”。你追问“分别多少”，他只记得 A。此时你发现两件不同的事，答案碰巧正确，但工作缺少证据。给同事一张登记表，每读完一份写下文件编号和页数。即使你没在旁边看，也能检查两行是否齐全。</p>
 <p>在程序里，这张登记表叫 <strong>状态（State）</strong>，即当前已经知道、足以影响下一步的事实。读一份报告是 <strong>动作（Action）</strong>，工具读回的页数是 <strong>观察（Observation）</strong>。决定下一步读哪份资料的规则叫 <strong>策略（Policy）</strong>。控制何时请求决策、检查权限和记录结果的程序叫 <strong>执行框架（Harness）</strong>。</p>
 <p><strong>Agent Loop</strong> 是反复交替决策与观察的控制流程。语言模型可以充当策略，但普通的一次模型调用只会产生输出。除非应用把动作交给工具并把结果送回下一轮，否则模型看不到那份报告。把自然语言建议直接当作可执行命令会绕过核对环节。</p>
-<h3 id="part3">先做一张纸上登记表</h3>
+<h3 id="part3">先读懂函数，把一条要求变成能失败的检查</h3>
+<p>在纸上写一条要求，给我两份资料的页数，我要一个合计。下面的第一行给做这件事的函数命名，括号里的 a 和 b 是两个等待填入的位置。函数体向右缩进四个空格，表示这一行属于该函数。把代码存进一个空白练习文件，或在 <code>&gt;&gt;&gt;</code> 中逐行输入，在 return 后按两次回车。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">add_pages</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span><span class="tok-p">):</span>
+    <span class="tok-k">return</span> <span class="tok-n">a</span> <span class="tok-o">+</span> <span class="tok-n">b</span>
+
+<span class="tok-n">answer</span> <span class="tok-o">=</span> <span class="tok-n">add_pages</span><span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">answer</span> <span class="tok-o">==</span> <span class="tok-mi">20</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">answer</span><span class="tok-p">)</span>
+</code></pre>
+<p><code>=</code> 给结果取名，<code>==</code> 做相等判断。assert 是实验里的检查点，意思是“预期这个判断为真”。判断为真时它不打印任何东西，只有最后一行打印 20。试着把断言里的 20 改成 21，出现 AssertionError 就说明检查生效了。把 21 改回 20。以后若看见报错，先从最后一行找到错误类型，再向上找出触发它的文件和行号。</p>
+<p>再给函数两个字符串 <code>&quot;12&quot;</code> 和 <code>&quot;8&quot;</code>，相加得到 <code>&quot;128&quot;</code>。同一个加号，遇到数字做加法，遇到文字就连接起来。这就是工具结果进入计算前必须验证类型的具体原因。正式程序使用明确的条件和异常拒绝坏输入，因为 Python 优化模式可以跳过 assert。</p>
+<h3 id="part4">先做一张纸上登记表</h3>
 <ol>
 <li>在纸上写两个空格 A、B。你扮演策略，每次只能说“读 A”“读 B”或“提交合计”。</li>
 <li>让同伴扮演工具，只有收到合规请求才揭示一个页数。每次说话都划掉一次机会。</li>
@@ -51,7 +62,7 @@ print(notes[&quot;A&quot;])
 <p><strong>约束一，模型和外部环境有信息差。</strong> 读取前，A 的真实页数还没有进入状态。模型先给出结构化建议 <code>{&quot;op&quot;:&quot;read&quot;,&quot;key&quot;:&quot;A&quot;}</code>。花括号内的字段组成字典，op 说明做什么，key 指明对象。执行器只认已注册的名字和对象。</p>
 <p><strong>约束二，建议可能出错。</strong> 只检查数字会接受猜测，单看字典有两项会把 A 和无关文档 C 当成齐全。验证器必须先检查键集合恰好等于预期集合，再计算总和。页数只接受非负整数，不能把“八页”、负数或布尔值悄悄转换成整数。Python 的 <code>bool</code> 是 <code>int</code> 的子类，示例用精确类型判断。</p>
 <p><strong>约束三，下一步可能毫无进展。</strong> 若每轮都读 A，登记表不会变大。即使策略永远不肯停，也要限制决策次数。设预算为 B 次、已用 t 次，则剩余次数为 B−t。每次进入循环消耗一次，t 达到 B 就没有下一轮。这个证明要求每轮都能返回。卡死的工具仍需另一层墙钟超时。</p>
-<pre><code class="language-text">任务 → 空状态 → 申请下一步 ── 提交 ─→ 核对覆盖范围与合计 → 完成或拒绝
+<pre data-label="文本"><code class="language-text">任务 → 空状态 → 申请下一步 ── 提交 ─→ 核对覆盖范围与合计 → 完成或拒绝
                  │
                  ├── 未授权 → 拒绝，不调用工具
                  ↓
@@ -61,7 +72,7 @@ print(notes[&quot;A&quot;])
                           否则停止并报告上限
 </code></pre>
 <p>前两次观察都是成功事件，第三次提交才是完成事件。<strong>轨迹（Trace）</strong> 保存先后顺序，同一份材料查三次会留下三条事件。状态只保留每个编号的当前值。两者没有必要一样长。</p>
-<h3 id="part4">为什么三次刚够，第四次却未必有用</h3>
+<h3 id="part5">为什么三次刚够，第四次却未必有用</h3>
 <p>先规定每次动作最多读一份资料，读完与提交分开，提交必须看到全部资料。若有 N 份编号不同的资料，任何能完成的轨迹都至少包含 N 次有效读取和 1 次提交。因此最低预算是 N+1。它只是必要条件。若允许一个动作批量读完所有资料，下界会变为一次读取加一次提交。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
 <thead>
@@ -100,7 +111,17 @@ print(notes[&quot;A&quot;])
 <p><strong>先预测再往下读。</strong> 把中间一步换成“再读 A”，最后一次用来读 B。此时能否交付？试着先写下登记表，再写下剩余预算。</p>
 <p>登记表仍是完整的，但已没有提交机会。如果换成 repeat，哪怕预算增加到 100，也只会反复读 A。这里卡住的原因是选错下一步。增加预算只对“动作有效但额度不足”有帮助。</p>
 <p>进一步考虑一个会算错的策略。只比较候选答案和常数 20，没读资料也能过关。只检查读过两个编号，提交 21 也能过关。把这两个反例合起来，就能推导出代码中“编号齐全且总数可独立复算”的条件。</p>
-<h3 id="part5">与 ReAct 的关系</h3>
+<h3 id="part6">从手算到性能模型 · 多一轮要付出多少代价</h3>
+<p>让 <code>Sₜ</code> 代表做完第 t 次决策后已经核验的编号集合。初始是空集。读取有效编号 k 后，新集合为 <code>Sₜ₊₁ = Sₜ ∪ {k}</code>。符号 ∪ 表示合并且去重。把 A 放进去两次仍然只有一个 A。因此，若有效读取次数为 r、其中重复读取次数为 d，核验过的不同编号数就是 r−d。想读完 N 份并提交一次，最少要花 N+d+1 次决策。这个算式假设没有其他动作，每次读取只得到一个编号。</p>
+<p>进一步看成本。假设第 1 次请求包含 100 个输入 token，每一轮之后累计增加 50 个，整个历史照抄。第 T 次请求长度为 <code>100 + 50 × (T−1)</code>。把首尾两项配对，每对和相同，所以总输入为</p>
+<pre data-label="文本"><code class="language-text">I(T) = 100T + 50 × (0 + 1 + ... + T−1)
+     = 100T + 25T(T−1)
+I(3) = 450
+I(4) = 700
+</code></pre>
+<p>同样只读两份资料，一次重复让输入多出 250 个 token。随着 T 增大，T² 项占主导，这叫二次增长。每次只保留固定大小的状态，输入才可能接近线性增长。本实验没有调用模型，这组数字是推导用的假设。真要压缩上下文，先测试原始目标、授权和证据是否仍能被正确复述。</p>
+<p><strong>练习。</strong> 五份资料中有一次重复，最后统一提交，预算 6 够吗？需要 7 次。沿用上面的假设，总输入为 <code>700 + 25 × 7 × 6 = 1750</code>。若第 6 次已经耗尽预算，最后一次提交不会发生，实际输入只能按已执行的 6 轮计算。</p>
+<h3 id="part7">与 ReAct 的关系</h3>
 <p>ReAct 把推理和行动交替组织。这里使用确定性的模拟策略，便于看清每次观察如何改变下一步。真实模型可以返回不同的候选动作。验证与审计依赖结构化动作、工具回执和结果，无需记录模型的内部思考。只让助手按顺序调用两次固定工具时，普通工作流已经足够。需要根据返回信息改变计划时，循环才提供额外价值。</p>
 <section id="lab" data-lab="loop"><div class="titleline"><h2>交互实验</h2>
         <span>浏览器模拟 · 不执行系统操作</span></div>
@@ -109,42 +130,42 @@ print(notes[&quot;A&quot;])
         <button type="button" class="primary" id="next">下一步 →</button></div>
         <div class="path"><span data-node="0"><i>1</i>策略</span><span data-node="1"><i>2</i>读取</span><span data-node="2"><i>3</i>核验</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 跑出一条可信的轨迹</h2>
 <p>运行下列命令，先不要改代码。</p>
-<pre><code class="language-bash">python labs/loop.py normal
-python labs/loop.py normal --budget 2
-python labs/loop.py repeat
-python labs/loop.py unknown
-python labs/loop.py dirty
-python -m unittest discover -s tests -p test_loop.py -v
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>labs/loop.py<span class="tok-w"> </span>normal
+python<span class="tok-w"> </span>labs/loop.py<span class="tok-w"> </span>normal<span class="tok-w"> </span>--budget<span class="tok-w"> </span><span class="tok-m">2</span>
+python<span class="tok-w"> </span>labs/loop.py<span class="tok-w"> </span>repeat
+python<span class="tok-w"> </span>labs/loop.py<span class="tok-w"> </span>unknown
+python<span class="tok-w"> </span>labs/loop.py<span class="tok-w"> </span>dirty
+python<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span>test_loop.py<span class="tok-w"> </span>-v
 </code></pre>
 <p>第一条命令的预期输出如下。字典中的 step 是从 1 开始的决策序号。</p>
-<pre><code class="language-text">{'step': 1, 'op': 'read', 'key': 'A', 'observed': 12}
-{'step': 2, 'op': 'read', 'key': 'B', 'observed': 8}
-{'step': 3, 'op': 'finish', 'total': 20}
+<pre data-label="文本"><code class="language-text">{&#x27;step&#x27;: 1, &#x27;op&#x27;: &#x27;read&#x27;, &#x27;key&#x27;: &#x27;A&#x27;, &#x27;observed&#x27;: 12}
+{&#x27;step&#x27;: 2, &#x27;op&#x27;: &#x27;read&#x27;, &#x27;key&#x27;: &#x27;B&#x27;, &#x27;observed&#x27;: 8}
+{&#x27;step&#x27;: 3, &#x27;op&#x27;: &#x27;finish&#x27;, &#x27;total&#x27;: 20}
 done
 </code></pre>
 <p>第二条命令只改变预算。对比两条输出，从第一处差异开始解释原因。前两条读取记录应该完全相同，第三条提交记录消失，状态变为 limit。</p>
 <h3 id="walk">跟着行号读完整程序</h3>
 <p>以下按 <a href="#code">loop.py</a> 的原始行号拆开。空行只分段。代码块是同一个文件的连续片段，直接运行完整文件即可。第一遍先读 51–60 行找到入口，再追到第 17 行和第 5 行。</p>
 <h4>第 1–2 行 · 先认出说明和依赖</h4>
-<pre><code><span data-line="1">&quot;&quot;&quot;只读资料助手。运行 python labs/loop.py normal。&quot;&quot;&quot;
-</span><span data-line="2">import argparse
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-sd">&quot;&quot;&quot;只读资料助手。运行 python labs/loop.py normal。&quot;&quot;&quot;</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">argparse</span>
+</span></span></code></pre>
 <ul>
 <li><strong>1 行</strong>　三个引号包住文件说明。里面的命令给人看，Python 不会因为读到它就启动另一次实验。</li>
 <li><strong>2 行</strong>　导入标准库 argparse。它负责把终端中的文字转成程序能读取的参数。</li>
 </ul>
 <h4>第 5–14 行 · 谁决定下一步</h4>
-<pre><code><span data-line="5">def decide(notes, mode):
-</span><span data-line="6">    &quot;&quot;&quot;模拟模型。只申请动作，不能直接读资料。&quot;&quot;&quot;
-</span><span data-line="7">    if mode == &quot;repeat&quot;:
-</span><span data-line="8">        return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: &quot;A&quot;}
-</span><span data-line="9">    if mode == &quot;unknown&quot;:
-</span><span data-line="10">        return {&quot;op&quot;: &quot;publish&quot;, &quot;key&quot;: &quot;A&quot;}
-</span><span data-line="11">    for key in (&quot;A&quot;, &quot;B&quot;):
-</span><span data-line="12">        if key not in notes:
-</span><span data-line="13">            return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: key}
-</span><span data-line="14">    return {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: sum(notes.values())}
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="5"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">decide</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span><span class="tok-w">    </span><span class="tok-sd">&quot;&quot;&quot;模拟模型。只申请动作，不能直接读资料。&quot;&quot;&quot;</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;repeat&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;publish&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">notes</span><span class="tok-p">:</span>
+</span></span><span data-line="13"><span>            <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">:</span> <span class="tok-n">key</span><span class="tok-p">}</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;total&quot;</span><span class="tok-p">:</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">())}</span>
+</span></span></code></pre>
 <ul>
 <li><strong>5–6 行</strong>　<code>def</code> 给一段操作取名。定义函数时先记住做法，等第 25 行调用才执行。notes 是已核验记录，mode 是实验开关。</li>
 <li><strong>7–8 行</strong>　<code>==</code> 表示比较。repeat 每次都在这里提前返回，哪怕已经读过 A。</li>
@@ -154,20 +175,20 @@ done
 <li><strong>14 行</strong>　只有两个键都出现后才能走到这里。<code>values()</code> 取出数值，<code>sum</code> 相加。策略可以建议 20，是否接受由执行器判断。</li>
 </ul>
 <h4>第 17–27 行 · 每次决策前后各发生了什么</h4>
-<pre><code><span data-line="17">def run(mode=&quot;normal&quot;, budget=3, policy=decide):
-</span><span data-line="18">    source = {&quot;A&quot;: 12, &quot;B&quot;: 8}
-</span><span data-line="19">    if mode == &quot;dirty&quot;:
-</span><span data-line="20">        source[&quot;B&quot;] = &quot;昨天的八页&quot;
-</span><span data-line="21">    notes, trace = {}, []
-</span><span data-line="22">
-</span><span data-line="23">    # 每次决策都要消耗额度，包括最后一次提交结果。
-</span><span data-line="24">    for step in range(1, budget + 1):
-</span><span data-line="25">        action = policy(notes.copy(), mode)
-</span><span data-line="26">        event = {&quot;step&quot;: step, &quot;op&quot;: &quot;invalid&quot;}
-</span><span data-line="27">        trace.append(event)
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="17"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">run</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-o">=</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-n">decide</span><span class="tok-p">,</span> <span class="tok-o">*</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-o">=</span><span class="tok-mi">8</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>    <span class="tok-n">source</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-n">b_pages</span><span class="tok-p">}</span>
+</span></span><span data-line="19"><span>    <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;dirty&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">source</span><span class="tok-p">[</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;昨天的八页&quot;</span>
+</span></span><span data-line="21"><span>    <span class="tok-n">notes</span><span class="tok-p">,</span> <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">{},</span> <span class="tok-p">[]</span>
+</span></span><span data-line="22"><span>
+</span></span><span data-line="23"><span>    <span class="tok-c1"># 每次决策都要消耗额度，包括最后一次提交结果。</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">for</span> <span class="tok-n">step</span> <span class="tok-ow">in</span> <span class="tok-nb">range</span><span class="tok-p">(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-n">budget</span> <span class="tok-o">+</span> <span class="tok-mi">1</span><span class="tok-p">):</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">action</span> <span class="tok-o">=</span> <span class="tok-n">policy</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">copy</span><span class="tok-p">(),</span> <span class="tok-n">mode</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>        <span class="tok-n">event</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;step&quot;</span><span class="tok-p">:</span> <span class="tok-n">step</span><span class="tok-p">,</span> <span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">)</span>
+</span></span></code></pre>
 <ul>
-<li><strong>17 行</strong>　省略参数时使用 normal、3 和 decide。这里将函数本身当参数传递，所以可以单独换掉策略。</li>
+<li><strong>17 行</strong>　省略参数时使用 normal、3、decide 和 B 的默认页数 8。星号后的参数必须写名字，例如 <code>run(b_pages=13)</code>。这里将函数本身当参数传递，所以可以单独换掉策略。</li>
 <li><strong>18 行</strong>　source 是模拟工具背后的数据。若一开始把它交给策略，就无法验证是否真的经过了读取。</li>
 <li><strong>19–20 行</strong>　dirty 把 B 改成一段文字。引号里的“八”是字符，不能直接作为页数。</li>
 <li><strong>21 行</strong>　左右一一对应。<code>{}</code> 是空字典，<code>[]</code> 是空列表。它们在循环外只初始化一次，换一个任务才重建。</li>
@@ -176,17 +197,17 @@ done
 <li><strong>26–27 行</strong>　每轮新建一条事件，先标记 invalid，再把同一个对象放进列表。后续修改它时，列表中的内容会一起变化。</li>
 </ul>
 <h4>第 28–37 行 · 提交要过四道检查</h4>
-<pre><code><span data-line="28">        if not isinstance(action, dict):
-</span><span data-line="29">            return &quot;invalid&quot;, trace
-</span><span data-line="30">        if action.get(&quot;op&quot;) == &quot;finish&quot;:
-</span><span data-line="31">            event[&quot;op&quot;] = &quot;finish&quot;
-</span><span data-line="32">            total = action.get(&quot;total&quot;)
-</span><span data-line="33">            if (set(action) != {&quot;op&quot;, &quot;total&quot;} or notes.keys() != source.keys()
-</span><span data-line="34">                    or type(total) is not int or total != sum(notes.values())):
-</span><span data-line="35">                return &quot;unverified&quot;, trace
-</span><span data-line="36">            event[&quot;total&quot;] = total
-</span><span data-line="37">            return &quot;done&quot;, trace
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="28"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-nb">isinstance</span><span class="tok-p">(</span><span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-nb">dict</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="30"><span>        <span class="tok-k">if</span> <span class="tok-n">action</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="31"><span>            <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;finish&quot;</span>
+</span></span><span data-line="32"><span>            <span class="tok-n">total</span> <span class="tok-o">=</span> <span class="tok-n">action</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">action</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;total&quot;</span><span class="tok-p">}</span> <span class="tok-ow">or</span> <span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">keys</span><span class="tok-p">()</span> <span class="tok-o">!=</span> <span class="tok-n">source</span><span class="tok-o">.</span><span class="tok-n">keys</span><span class="tok-p">()</span>
+</span></span><span data-line="34"><span>                    <span class="tok-ow">or</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">total</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">total</span> <span class="tok-o">!=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">())):</span>
+</span></span><span data-line="35"><span>                <span class="tok-k">return</span> <span class="tok-s2">&quot;unverified&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="36"><span>            <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">total</span>
+</span></span><span data-line="37"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span></code></pre>
 <ul>
 <li><strong>28–29 行</strong>　如果策略连字典都没有返回，立即退出。否则对空值调用 get 可能引发异常。</li>
 <li><strong>30–32 行</strong>　<code>get</code> 找不到字段时返回 None。先识别提交动作，再取候选总数。轨迹中出现 finish 只说明有人申请了提交。</li>
@@ -196,18 +217,18 @@ done
 <li><strong>36–37 行</strong>　通过才记录总数并返回 done 和轨迹。这里的 return 会退出整个 run。</li>
 </ul>
 <h4>第 38–48 行 · 让可信结果进入下一轮</h4>
-<pre><code><span data-line="38">        key = action.get(&quot;key&quot;)
-</span><span data-line="39">        if (set(action) != {&quot;op&quot;, &quot;key&quot;} or action.get(&quot;op&quot;) != &quot;read&quot;
-</span><span data-line="40">                or not isinstance(key, str) or key not in source):
-</span><span data-line="41">            return &quot;denied&quot;, trace
-</span><span data-line="42">        event.update(op=&quot;read&quot;, key=key)
-</span><span data-line="43">        value = source[key]
-</span><span data-line="44">        if type(value) is not int or value &lt; 0:
-</span><span data-line="45">            return &quot;bad_data&quot;, trace
-</span><span data-line="46">        notes[key] = value
-</span><span data-line="47">        event[&quot;observed&quot;] = value
-</span><span data-line="48">    return &quot;limit&quot;, trace
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="38"><span>        <span class="tok-n">key</span> <span class="tok-o">=</span> <span class="tok-n">action</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;key&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="39"><span>        <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">action</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">}</span> <span class="tok-ow">or</span> <span class="tok-n">action</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;read&quot;</span>
+</span></span><span data-line="40"><span>                <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-nb">isinstance</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">)</span> <span class="tok-ow">or</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">source</span><span class="tok-p">):</span>
+</span></span><span data-line="41"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="42"><span>        <span class="tok-n">event</span><span class="tok-o">.</span><span class="tok-n">update</span><span class="tok-p">(</span><span class="tok-n">op</span><span class="tok-o">=</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-o">=</span><span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="43"><span>        <span class="tok-n">value</span> <span class="tok-o">=</span> <span class="tok-n">source</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span>
+</span></span><span data-line="44"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">value</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="45"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;bad_data&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="46"><span>        <span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">value</span>
+</span></span><span data-line="47"><span>        <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;observed&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">value</span>
+</span></span><span data-line="48"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span></code></pre>
 <ul>
 <li><strong>38 行</strong>　从读取请求中取资料编号。找不到时得到 None。</li>
 <li><strong>39–41 行</strong>　限制字段、操作名、编号类型和允许访问的范围。越权请求到这里就停下，读取发生在后面。</li>
@@ -217,17 +238,17 @@ done
 <li><strong>48 行</strong>　看左边的缩进。它已退到循环外，所有机会都用完且没有提前返回时才报告 limit。</li>
 </ul>
 <h4>第 51–60 行 · 从终端进入，再回到终端</h4>
-<pre><code><span data-line="51">if __name__ == &quot;__main__&quot;:
-</span><span data-line="52">    parser = argparse.ArgumentParser()
-</span><span data-line="53">    parser.add_argument(&quot;mode&quot;, choices=[&quot;normal&quot;, &quot;repeat&quot;, &quot;unknown&quot;, &quot;dirty&quot;],
-</span><span data-line="54">                        nargs=&quot;?&quot;, default=&quot;normal&quot;)
-</span><span data-line="55">    parser.add_argument(&quot;--budget&quot;, type=int, default=3)
-</span><span data-line="56">    args = parser.parse_args()
-</span><span data-line="57">    status, events = run(args.mode, args.budget)
-</span><span data-line="58">    for row in events:
-</span><span data-line="59">        print(row)
-</span><span data-line="60">    print(status)
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="51"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="52"><span>    <span class="tok-n">parser</span> <span class="tok-o">=</span> <span class="tok-n">argparse</span><span class="tok-o">.</span><span class="tok-n">ArgumentParser</span><span class="tok-p">()</span>
+</span></span><span data-line="53"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;mode&quot;</span><span class="tok-p">,</span> <span class="tok-n">choices</span><span class="tok-o">=</span><span class="tok-p">[</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;repeat&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;dirty&quot;</span><span class="tok-p">],</span>
+</span></span><span data-line="54"><span>                        <span class="tok-n">nargs</span><span class="tok-o">=</span><span class="tok-s2">&quot;?&quot;</span><span class="tok-p">,</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="55"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;--budget&quot;</span><span class="tok-p">,</span> <span class="tok-nb">type</span><span class="tok-o">=</span><span class="tok-nb">int</span><span class="tok-p">,</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">)</span>
+</span></span><span data-line="56"><span>    <span class="tok-n">args</span> <span class="tok-o">=</span> <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">parse_args</span><span class="tok-p">()</span>
+</span></span><span data-line="57"><span>    <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">budget</span><span class="tok-p">)</span>
+</span></span><span data-line="58"><span>    <span class="tok-k">for</span> <span class="tok-n">row</span> <span class="tok-ow">in</span> <span class="tok-n">events</span><span class="tok-p">:</span>
+</span></span><span data-line="59"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">row</span><span class="tok-p">)</span>
+</span></span><span data-line="60"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">)</span>
+</span></span></code></pre>
 <ul>
 <li><strong>51 行</strong>　从终端直接运行文件时条件成立。测试用 import 导入时跳过，避免擅自启动命令行。</li>
 <li><strong>52–54 行</strong>　创建参数读取器，列出模式。<code>nargs=&quot;?&quot;</code> 表示这个位置可以省略，省略时取 normal。</li>
@@ -236,7 +257,7 @@ done
 <li><strong>58–60 行</strong>　逐条打印事件，最后单独打印状态。即使最后一条事件是 read，任务也可能已因预算用完而停止。</li>
 </ul>
 <p><strong>合上代码回忆。</strong> 第 25 行把谁交给谁？第 46 行又把什么带回了下一轮？能用“登记表副本”和“核验后的页数”回答，就找到了这个循环真正传递的信息。</p>
-<h3 id="part7">读一条失败轨迹</h3>
+<h3 id="part9">读一条失败轨迹</h3>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
 <thead>
 <tr>
@@ -268,15 +289,43 @@ done
 </tr>
 </tbody>
 </table></div>
-<h3 id="part8">把模拟策略换掉</h3>
+<h3 id="part10">把模拟策略换掉</h3>
 <p>在仓库根目录运行 <code>python</code>，进入交互解释器后输入下面这段。<code>lambda</code> 表示临时函数，<code>*_</code> 接收并忽略传入参数。</p>
-<pre><code class="language-python">from labs.loop import run
-status, events = run(policy=lambda *_: {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: 20})
-assert status == &quot;unverified&quot;
-assert len(events) == 1
-print(status)
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.loop</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">run</span>
+<span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-k">lambda</span> <span class="tok-o">*</span><span class="tok-n">_</span><span class="tok-p">:</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;total&quot;</span><span class="tok-p">:</span> <span class="tok-mi">20</span><span class="tok-p">})</span>
+<span class="tok-k">assert</span> <span class="tok-n">status</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;unverified&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-mi">1</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">)</span>
 </code></pre>
 <p>不改变执行器就能测试模型犯错，意味着以后可以把真实模型适配器放在同一个入口。接入时需要补模型调用截止时间、响应解析失败与预算计量，不给模型读取底层 source 的能力。</p>
+<h3 id="project">串联项目 1/3 · 从空文件写出核验入口</h3>
+<p>接下来三章会共同完成一个报告助手。为了发现写死的数字，我们把 B 改为 13 页，正确预览必须变为 PAGES=25。保留本章原有的 8 页样例作为回归测试。项目全部在本机完成，无需注册模型服务。</p>
+<p><strong>第一步，制造一次可解释的失败。</strong> 用 VS Code 打开仓库根目录，在 README.md 旁新建 <code>my_report.py</code>。若已有同名文件请换个名字，后面命令中的模块名也要相应更改。文件扩展名应为 .py。先只写下面两行并保存。新手常把“定义函数”和“调用函数”混淆，定义完成并不会自动打印结果。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">collect</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">):</span>
+    <span class="tok-k">return</span> <span class="tok-mi">20</span>
+</code></pre>
+<p>在终端依次执行。第一条能通过，第二条会出现 AssertionError。这证明只测一个样例，会让一段根本没有读取输入的程序蒙混过关。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;from my_report import collect; assert collect(8) == 20&quot;</span>
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;from my_report import collect; assert collect(13) == 25&quot;</span>
+</code></pre>
+<p><strong>第二步，替换文件中的两行。</strong> 用下面的版本替换整个练习文件，保存后重新运行刚才两条命令。这次都应该安静结束。若没看到输出，可用 <code>python -B -c &quot;from my_report import collect; print(collect(13))&quot;</code> 查看 25。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">loop</span><span class="tok-p">,</span> <span class="tok-n">recovery</span><span class="tok-p">,</span> <span class="tok-n">sandbox</span>
+
+
+<span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">collect</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">):</span>
+    <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">loop</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-o">=</span><span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-n">budget</span><span class="tok-p">)</span>
+    <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span>
+        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">)</span>
+    <span class="tok-k">return</span> <span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">]</span>
+</code></pre>
+<ul>
+<li>第一行从 labs 目录导入三个模块。当前用 loop，后两章会用 recovery 和 sandbox。模块就是可以重复使用的 Python 文件。</li>
+<li>函数把 B 的页数和预算交给刚学过的 run。它返回两个值，一个说明是否完成，一个保存事件。<code>!=</code> 表示不相等。</li>
+<li>如果没有完成，<code>raise</code> 抛出带原因的异常，本次调用停在这里。不能把未核实结果替换成 0，否则下游会把失败误认成成功。</li>
+<li>只有完成后才取 <code>events[-1]</code>，负一代表列表最后一项。前面的成功条件保证这里有一条提交记录，取出其中的 total 交给下一章。</li>
+</ul>
+<p><strong>第三步，主动破坏一个条件。</strong> 执行 <code>python -B -c &quot;from my_report import collect; print(collect(13, 2))&quot;</code>。应看到 <code>ValueError: limit</code>。如果出现 KeyError，检查你是否在判断状态前就读了 total。再把页数改为字符串 <code>'13'</code> 并恢复默认预算，应该得到 bad_data。保留这个练习文件，下一章要在末尾继续写。</p>
+<p><a href="recovery.html">继续保存草稿</a> · <a href="#project-code">对照项目成品</a></p>
 <h2 id="s3">🟠 进阶篇 · 读真实实现，再制造一次故障</h2>
 <p>在 <a href="https://github.com/huggingface/smolagents/blob/e31bf18292d54d7708759a6b026f88f7cf06b6cc/src/smolagents/agents.py#L438-L542">smolagents 的 run</a> 找到任务进入记忆的位置。以下按固定提交静态跟读，未在本实验运行上游模型。</p>
 <ol>
@@ -284,9 +333,17 @@ print(status)
 <li><a href="https://github.com/huggingface/smolagents/blob/e31bf18292d54d7708759a6b026f88f7cf06b6cc/src/smolagents/agents.py#L1276-L1305">工具调用步骤 1276 行起</a>先从步骤记忆构建消息，再把输入记录在当前步骤中。若下一轮仍在重复动作，应先验证观察是否进入消息，再讨论提示词。</li>
 <li>回到外层，在遍历步骤输出时寻找最终答案标记和额外检查。普通工具输出不能直接结束任务。观察异常分支与 finally 如何保留步骤信息。流式消费者中途停止也需要设计独立的取消与记录机制。</li>
 </ol>
-<h3 id="part9">用断点追查重复读取</h3>
+<h3 id="part12">源码研究题 · 为什么界面已经显示了答案，任务还可能失败</h3>
+<p>打开 <a href="https://github.com/huggingface/smolagents/blob/e31bf18292d54d7708759a6b026f88f7cf06b6cc/src/smolagents/agents.py#L579-L606">smolagents 579–606 行</a>。用纸分成“调用者已收到什么”和“执行器已确认什么”两栏，按顺序跟读。</p>
+<ol>
+<li>第 582 行 yield 会交出一个值并暂时挂起。调用者继续取下一个值时，函数才从这里往下执行。因此调用者可能先看到候选结果。</li>
+<li>第 584 行才检查输出种类和最终答案标记。第 591–592 行在配置了检查器时调用它。若检查抛错，后面把成功标记设为真的两行还没有执行。</li>
+<li>第 596–605 行区分异常类别并在 finally 里记录动作。第 605 行又有一次 yield，步号要等继续执行到第 606 行才更新。观察到一条步骤记录不能替代检查是否成功。</li>
+</ol>
+<p>映射到本项目，界面可以显示“正在核验 25 页”，只有 collect 正常返回后才允许调用保存。把失败检查提前到返回值之前，直接阻止错误结果进入下一阶段。这里的分析来自指定版本的控制流，其他版本需重新核对顺序。</p>
+<h3 id="part13">用断点追查重复读取</h3>
 <p>在终端运行 <code>python -B -m pdb labs/loop.py repeat</code>。pdb 是 Python 自带的调试器。出现 <code>(Pdb)</code> 后，每次输入一行，先别输入提示符。</p>
-<pre><code class="language-text">b 47
+<pre data-label="文本"><code class="language-text">b 47
 c
 p notes
 p trace
@@ -333,7 +390,7 @@ q
 <p>策略提出候选动作，Harness 保管预算、当前步骤和允许范围，Tool 校验并执行，验收器检查证据。若动作从只读变成“向客户发送报告”，应把接收人、附件版本和费用作为确认的一部分。用户改了附件，旧确认就不再覆盖新动作。即使模型仍建议发送，也要暂停。</p>
 <p>固定流程更容易估算成本，开放循环更适合补查缺失资料。对本例可先用固定规则收集必需材料，再让模型选择是否需要补充说明。若有十份互不依赖的资料，允许有限并发读取，汇合时按文件 ID 核对，不能用最先返回的十个响应替代十个唯一对象。失败时保留已验证观察和停止原因，转入下一课的持久化协议。</p>
 <p>假设每轮重新发送 100 个固定 token，每次读取又追加 50 个 token。三轮输入共 <code>100 + 150 + 200 = 450</code> 个 token，尚未含输出。随着轮次增加，重复携带历史会放大成本。优先保留原始目标、授权限制、来源和经验证结果，原文按需取回。按任务统计正确完成比例和每次成功成本，避免用减少调用次数掩盖拒绝过多。</p>
-<h3 id="part10">架构决策练习 · 多查一次究竟值不值</h3>
+<h3 id="part14">架构决策练习 · 多查一次究竟值不值</h3>
 <p>假设处理 100 份任务，每次决策花 1 个计费单位。方案甲每个任务做 3 次决策，90 份验收通过，平均每份成功任务花 <code>300 ÷ 90 ≈ 3.33</code> 单位。方案乙每个任务只做 2 次决策，只有 50 份通过，平均花 <code>200 ÷ 50 = 4</code> 单位。这里的通过率是假设，两个方案允许的动作可能不同。对本章的单份读取协议，预算为 2 时通过数必然为零，不能用除法报告成功成本。</p>
 <p>上线前让新旧策略分别重放同一组只读案例，按预算耗尽、数据异常和错误提交拆分失败。出现任何未读齐就提交的情况，先停用新策略，保留执行器的核验规则。只在核验正确的方案之间比较耗时和费用。</p>
 <h2 id="s5">自测、面试与交付</h2>
@@ -346,96 +403,199 @@ q
 <li><strong>面试追问</strong>　为什么设置最大步数仍然可能等一整晚？分别为模型、工具和整次任务设计超时。</li>
 </ul>
 <p><a href="loop-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
-<details id="code"><summary>完整程序 · labs</summary><pre><code><span data-line="1">&quot;&quot;&quot;只读资料助手。运行 python labs/loop.py normal。&quot;&quot;&quot;
-</span><span data-line="2">import argparse
-</span><span data-line="3">
-</span><span data-line="4">
-</span><span data-line="5">def decide(notes, mode):
-</span><span data-line="6">    &quot;&quot;&quot;模拟模型。只申请动作，不能直接读资料。&quot;&quot;&quot;
-</span><span data-line="7">    if mode == &quot;repeat&quot;:
-</span><span data-line="8">        return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: &quot;A&quot;}
-</span><span data-line="9">    if mode == &quot;unknown&quot;:
-</span><span data-line="10">        return {&quot;op&quot;: &quot;publish&quot;, &quot;key&quot;: &quot;A&quot;}
-</span><span data-line="11">    for key in (&quot;A&quot;, &quot;B&quot;):
-</span><span data-line="12">        if key not in notes:
-</span><span data-line="13">            return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: key}
-</span><span data-line="14">    return {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: sum(notes.values())}
-</span><span data-line="15">
-</span><span data-line="16">
-</span><span data-line="17">def run(mode=&quot;normal&quot;, budget=3, policy=decide):
-</span><span data-line="18">    source = {&quot;A&quot;: 12, &quot;B&quot;: 8}
-</span><span data-line="19">    if mode == &quot;dirty&quot;:
-</span><span data-line="20">        source[&quot;B&quot;] = &quot;昨天的八页&quot;
-</span><span data-line="21">    notes, trace = {}, []
-</span><span data-line="22">
-</span><span data-line="23">    # 每次决策都要消耗额度，包括最后一次提交结果。
-</span><span data-line="24">    for step in range(1, budget + 1):
-</span><span data-line="25">        action = policy(notes.copy(), mode)
-</span><span data-line="26">        event = {&quot;step&quot;: step, &quot;op&quot;: &quot;invalid&quot;}
-</span><span data-line="27">        trace.append(event)
-</span><span data-line="28">        if not isinstance(action, dict):
-</span><span data-line="29">            return &quot;invalid&quot;, trace
-</span><span data-line="30">        if action.get(&quot;op&quot;) == &quot;finish&quot;:
-</span><span data-line="31">            event[&quot;op&quot;] = &quot;finish&quot;
-</span><span data-line="32">            total = action.get(&quot;total&quot;)
-</span><span data-line="33">            if (set(action) != {&quot;op&quot;, &quot;total&quot;} or notes.keys() != source.keys()
-</span><span data-line="34">                    or type(total) is not int or total != sum(notes.values())):
-</span><span data-line="35">                return &quot;unverified&quot;, trace
-</span><span data-line="36">            event[&quot;total&quot;] = total
-</span><span data-line="37">            return &quot;done&quot;, trace
-</span><span data-line="38">        key = action.get(&quot;key&quot;)
-</span><span data-line="39">        if (set(action) != {&quot;op&quot;, &quot;key&quot;} or action.get(&quot;op&quot;) != &quot;read&quot;
-</span><span data-line="40">                or not isinstance(key, str) or key not in source):
-</span><span data-line="41">            return &quot;denied&quot;, trace
-</span><span data-line="42">        event.update(op=&quot;read&quot;, key=key)
-</span><span data-line="43">        value = source[key]
-</span><span data-line="44">        if type(value) is not int or value &lt; 0:
-</span><span data-line="45">            return &quot;bad_data&quot;, trace
-</span><span data-line="46">        notes[key] = value
-</span><span data-line="47">        event[&quot;observed&quot;] = value
-</span><span data-line="48">    return &quot;limit&quot;, trace
-</span><span data-line="49">
-</span><span data-line="50">
-</span><span data-line="51">if __name__ == &quot;__main__&quot;:
-</span><span data-line="52">    parser = argparse.ArgumentParser()
-</span><span data-line="53">    parser.add_argument(&quot;mode&quot;, choices=[&quot;normal&quot;, &quot;repeat&quot;, &quot;unknown&quot;, &quot;dirty&quot;],
-</span><span data-line="54">                        nargs=&quot;?&quot;, default=&quot;normal&quot;)
-</span><span data-line="55">    parser.add_argument(&quot;--budget&quot;, type=int, default=3)
-</span><span data-line="56">    args = parser.parse_args()
-</span><span data-line="57">    status, events = run(args.mode, args.budget)
-</span><span data-line="58">    for row in events:
-</span><span data-line="59">        print(row)
-</span><span data-line="60">    print(status)
-</span></code></pre></details><details id="test"><summary>自动测试 · tests</summary><pre><code><span data-line="1">import unittest
-</span><span data-line="2">from labs.loop import run
-</span><span data-line="3">
-</span><span data-line="4">
-</span><span data-line="5">class LoopTests(unittest.TestCase):
-</span><span data-line="6">    def test_trace(self):
-</span><span data-line="7">        result, log = run()
-</span><span data-line="8">        self.assertEqual(result, &quot;done&quot;)
-</span><span data-line="9">        self.assertEqual([r[&quot;op&quot;] for r in log], [&quot;read&quot;, &quot;read&quot;, &quot;finish&quot;])
-</span><span data-line="10">        self.assertEqual(log[-1][&quot;total&quot;], 20)
-</span><span data-line="11">
-</span><span data-line="12">    def test_bound(self):
-</span><span data-line="13">        self.assertEqual(run(budget=0), (&quot;limit&quot;, []))
-</span><span data-line="14">        self.assertEqual(run(budget=2)[0], &quot;limit&quot;)
-</span><span data-line="15">        self.assertEqual(len(run(&quot;repeat&quot;, 5)[1]), 5)
-</span><span data-line="16">        self.assertEqual(run(&quot;repeat&quot;)[0], &quot;limit&quot;)
-</span><span data-line="17">
-</span><span data-line="18">    def test_bad_results(self):
-</span><span data-line="19">        self.assertEqual(run(&quot;dirty&quot;)[0], &quot;bad_data&quot;)
-</span><span data-line="20">        self.assertEqual(run(&quot;unknown&quot;)[0], &quot;denied&quot;)
-</span><span data-line="21">        self.assertEqual(run(policy=lambda *_: None)[0], &quot;invalid&quot;)
-</span><span data-line="22">        self.assertEqual(run(policy=lambda *_: {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: 20})[0],
-</span><span data-line="23">                         &quot;unverified&quot;)
-</span><span data-line="24">
-</span><span data-line="25">    def test_false_total(self):
-</span><span data-line="26">        def wrong(notes, mode):
-</span><span data-line="27">            if len(notes) == 2:
-</span><span data-line="28">                return {&quot;op&quot;: &quot;finish&quot;, &quot;total&quot;: 21}
-</span><span data-line="29">            return {&quot;op&quot;: &quot;read&quot;, &quot;key&quot;: &quot;BA&quot;[len(notes)]}
-</span><span data-line="30">        self.assertEqual(run(policy=wrong)[0], &quot;unverified&quot;)
-</span></code></pre></details><a class="primary" href="recovery.html">下一课 →</a></article></div></main>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-sd">&quot;&quot;&quot;只读资料助手。运行 python labs/loop.py normal。&quot;&quot;&quot;</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">argparse</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">decide</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span><span class="tok-w">    </span><span class="tok-sd">&quot;&quot;&quot;模拟模型。只申请动作，不能直接读资料。&quot;&quot;&quot;</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;repeat&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;publish&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">notes</span><span class="tok-p">:</span>
+</span></span><span data-line="13"><span>            <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">:</span> <span class="tok-n">key</span><span class="tok-p">}</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;total&quot;</span><span class="tok-p">:</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">())}</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">run</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-o">=</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-n">decide</span><span class="tok-p">,</span> <span class="tok-o">*</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-o">=</span><span class="tok-mi">8</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>    <span class="tok-n">source</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-n">b_pages</span><span class="tok-p">}</span>
+</span></span><span data-line="19"><span>    <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;dirty&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">source</span><span class="tok-p">[</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;昨天的八页&quot;</span>
+</span></span><span data-line="21"><span>    <span class="tok-n">notes</span><span class="tok-p">,</span> <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">{},</span> <span class="tok-p">[]</span>
+</span></span><span data-line="22"><span>
+</span></span><span data-line="23"><span>    <span class="tok-c1"># 每次决策都要消耗额度，包括最后一次提交结果。</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">for</span> <span class="tok-n">step</span> <span class="tok-ow">in</span> <span class="tok-nb">range</span><span class="tok-p">(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-n">budget</span> <span class="tok-o">+</span> <span class="tok-mi">1</span><span class="tok-p">):</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">action</span> <span class="tok-o">=</span> <span class="tok-n">policy</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">copy</span><span class="tok-p">(),</span> <span class="tok-n">mode</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>        <span class="tok-n">event</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;step&quot;</span><span class="tok-p">:</span> <span class="tok-n">step</span><span class="tok-p">,</span> <span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-nb">isinstance</span><span class="tok-p">(</span><span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-nb">dict</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="30"><span>        <span class="tok-k">if</span> <span class="tok-n">action</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="31"><span>            <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;finish&quot;</span>
+</span></span><span data-line="32"><span>            <span class="tok-n">total</span> <span class="tok-o">=</span> <span class="tok-n">action</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">action</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;total&quot;</span><span class="tok-p">}</span> <span class="tok-ow">or</span> <span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">keys</span><span class="tok-p">()</span> <span class="tok-o">!=</span> <span class="tok-n">source</span><span class="tok-o">.</span><span class="tok-n">keys</span><span class="tok-p">()</span>
+</span></span><span data-line="34"><span>                    <span class="tok-ow">or</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">total</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">total</span> <span class="tok-o">!=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">())):</span>
+</span></span><span data-line="35"><span>                <span class="tok-k">return</span> <span class="tok-s2">&quot;unverified&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="36"><span>            <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">total</span>
+</span></span><span data-line="37"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="38"><span>        <span class="tok-n">key</span> <span class="tok-o">=</span> <span class="tok-n">action</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;key&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="39"><span>        <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">action</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">}</span> <span class="tok-ow">or</span> <span class="tok-n">action</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;read&quot;</span>
+</span></span><span data-line="40"><span>                <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-nb">isinstance</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">)</span> <span class="tok-ow">or</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">source</span><span class="tok-p">):</span>
+</span></span><span data-line="41"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="42"><span>        <span class="tok-n">event</span><span class="tok-o">.</span><span class="tok-n">update</span><span class="tok-p">(</span><span class="tok-n">op</span><span class="tok-o">=</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-o">=</span><span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="43"><span>        <span class="tok-n">value</span> <span class="tok-o">=</span> <span class="tok-n">source</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span>
+</span></span><span data-line="44"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">value</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="45"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;bad_data&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="46"><span>        <span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">value</span>
+</span></span><span data-line="47"><span>        <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;observed&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">value</span>
+</span></span><span data-line="48"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="49"><span>
+</span></span><span data-line="50"><span>
+</span></span><span data-line="51"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="52"><span>    <span class="tok-n">parser</span> <span class="tok-o">=</span> <span class="tok-n">argparse</span><span class="tok-o">.</span><span class="tok-n">ArgumentParser</span><span class="tok-p">()</span>
+</span></span><span data-line="53"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;mode&quot;</span><span class="tok-p">,</span> <span class="tok-n">choices</span><span class="tok-o">=</span><span class="tok-p">[</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;repeat&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;dirty&quot;</span><span class="tok-p">],</span>
+</span></span><span data-line="54"><span>                        <span class="tok-n">nargs</span><span class="tok-o">=</span><span class="tok-s2">&quot;?&quot;</span><span class="tok-p">,</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="55"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;--budget&quot;</span><span class="tok-p">,</span> <span class="tok-nb">type</span><span class="tok-o">=</span><span class="tok-nb">int</span><span class="tok-p">,</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">)</span>
+</span></span><span data-line="56"><span>    <span class="tok-n">args</span> <span class="tok-o">=</span> <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">parse_args</span><span class="tok-p">()</span>
+</span></span><span data-line="57"><span>    <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">budget</span><span class="tok-p">)</span>
+</span></span><span data-line="58"><span>    <span class="tok-k">for</span> <span class="tok-n">row</span> <span class="tok-ow">in</span> <span class="tok-n">events</span><span class="tok-p">:</span>
+</span></span><span data-line="59"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">row</span><span class="tok-p">)</span>
+</span></span><span data-line="60"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.loop</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">run</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">LoopTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_trace</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-n">log</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">()</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">([</span><span class="tok-n">r</span><span class="tok-p">[</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">r</span> <span class="tok-ow">in</span> <span class="tok-n">log</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">log</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">],</span> <span class="tok-mi">20</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_variable_input</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-k">for</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>            <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-o">=</span><span class="tok-n">b</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">],</span> <span class="tok-mi">12</span> <span class="tok-o">+</span> <span class="tok-n">b</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">for</span> <span class="tok-n">bad</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;13&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-o">=</span><span class="tok-n">bad</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;bad_data&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>
+</span></span><span data-line="20"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_bound</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">0</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]))</span>
+</span></span><span data-line="22"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-s2">&quot;repeat&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">)[</span><span class="tok-mi">1</span><span class="tok-p">]),</span> <span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-s2">&quot;repeat&quot;</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_bad_results</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-s2">&quot;dirty&quot;</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;bad_data&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-k">lambda</span> <span class="tok-o">*</span><span class="tok-n">_</span><span class="tok-p">:</span> <span class="tok-kc">None</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-k">lambda</span> <span class="tok-o">*</span><span class="tok-n">_</span><span class="tok-p">:</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;total&quot;</span><span class="tok-p">:</span> <span class="tok-mi">20</span><span class="tok-p">})[</span><span class="tok-mi">0</span><span class="tok-p">],</span>
+</span></span><span data-line="31"><span>                         <span class="tok-s2">&quot;unverified&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_false_total</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>        <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">wrong</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">):</span>
+</span></span><span data-line="35"><span>            <span class="tok-k">if</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-mi">2</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>                <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;finish&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;total&quot;</span><span class="tok-p">:</span> <span class="tok-mi">21</span><span class="tok-p">}</span>
+</span></span><span data-line="37"><span>            <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;op&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;key&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;BA&quot;</span><span class="tok-p">[</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">)]}</span>
+</span></span><span data-line="38"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">policy</span><span class="tok-o">=</span><span class="tok-n">wrong</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;unverified&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><details id="project-code"><summary>串联项目成品 · report_demo.py</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">loop</span><span class="tok-p">,</span> <span class="tok-n">recovery</span><span class="tok-p">,</span> <span class="tok-n">sandbox</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">collect</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">loop</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-o">=</span><span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-n">budget</span><span class="tok-p">)</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="7"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">return</span> <span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">]</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">draft</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">fault</span><span class="tok-o">=</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">collect</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">body</span> <span class="tok-o">=</span> <span class="tok-n">recovery</span><span class="tok-o">.</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">pages</span><span class="tok-p">,</span> <span class="tok-n">fault</span><span class="tok-o">=</span><span class="tok-n">fault</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">if</span> <span class="tok-n">body</span> <span class="tok-o">!=</span> <span class="tok-sa">f</span><span class="tok-s2">&quot;pages=</span><span class="tok-si">{</span><span class="tok-n">pages</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;inconsistent draft&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">return</span> <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">body</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>
+</span></span><span data-line="19"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">preview</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-o">=</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>    <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">body</span> <span class="tok-o">=</span> <span class="tok-n">draft</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>    <span class="tok-n">output</span> <span class="tok-o">=</span> <span class="tok-n">sandbox</span><span class="tok-o">.</span><span class="tok-n">render</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-o">=</span><span class="tok-n">body</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">if</span> <span class="tok-n">output</span> <span class="tok-o">!=</span> <span class="tok-n">body</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-p">():</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">raise</span> <span class="tok-ne">RuntimeError</span><span class="tok-p">(</span><span class="tok-sa">f</span><span class="tok-s2">&quot;draft=</span><span class="tok-si">{</span><span class="tok-n">action</span><span class="tok-si">}</span><span class="tok-s2">, preview=</span><span class="tok-si">{</span><span class="tok-n">output</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">return</span> <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">output</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>
+</span></span><span data-line="27"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/artifacts/demo.sqlite&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;report-v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="project-test"><summary>集成测试 · tests/test_report.py</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">subprocess</span>
+</span></span><span data-line="3"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sys</span>
+</span></span><span data-line="4"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="5"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">contextlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">closing</span>
+</span></span><span data-line="6"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="7"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">report_demo</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">collect</span><span class="tok-p">,</span> <span class="tok-n">draft</span><span class="tok-p">,</span> <span class="tok-n">preview</span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">ReportTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>        <span class="tok-n">directory</span> <span class="tok-o">=</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">addCleanup</span><span class="tok-p">(</span><span class="tok-n">directory</span><span class="tok-o">.</span><span class="tok-n">cleanup</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">directory</span><span class="tok-o">.</span><span class="tok-n">name</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;report.sqlite&quot;</span>
+</span></span><span data-line="19"><span>
+</span></span><span data-line="20"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">rows</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">with</span> <span class="tok-n">closing</span><span class="tok-p">(</span><span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">))</span> <span class="tok-k">as</span> <span class="tok-n">db</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>            <span class="tok-k">return</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span>
+</span></span><span data-line="23"><span>                <span class="tok-s2">&quot;SELECT id, phase, body FROM jobs LEFT JOIN drafts ON id=job ORDER BY id&quot;</span>
+</span></span><span data-line="24"><span>            <span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">fetchall</span><span class="tok-p">()</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_input_reaches_preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">for</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">):</span>
+</span></span><span data-line="28"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-p">),</span> <span class="tok-n">b</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;created&quot;</span><span class="tok-p">,</span> <span class="tok-sa">f</span><span class="tok-s2">&quot;PAGES=</span><span class="tok-si">{</span><span class="tok-mi">12</span><span class="tok-o">+</span><span class="tok-n">b</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="29"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">rows</span><span class="tok-p">()),</span> <span class="tok-mi">4</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>
+</span></span><span data-line="31"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_no_write_on_bad_input</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>            <span class="tok-n">collect</span><span class="tok-p">(</span><span class="tok-mi">13</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad_data&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="35"><span>            <span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;13&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">exists</span><span class="tok-p">())</span>
+</span></span><span data-line="37"><span>
+</span></span><span data-line="38"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_commit_then_crash</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="39"><span>        <span class="tok-n">child</span> <span class="tok-o">=</span> <span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span>
+</span></span><span data-line="40"><span>            <span class="tok-p">[</span><span class="tok-n">sys</span><span class="tok-o">.</span><span class="tok-n">executable</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span>
+</span></span><span data-line="41"><span>             <span class="tok-s2">&quot;import sys; from report_demo import draft; draft(sys.argv[1], &#39;r1&#39;, 13, &#39;after&#39;)&quot;</span><span class="tok-p">,</span>
+</span></span><span data-line="42"><span>             <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">)],</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">)</span>
+</span></span><span data-line="43"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">child</span><span class="tok-o">.</span><span class="tok-n">returncode</span><span class="tok-p">,</span> <span class="tok-mi">22</span><span class="tok-p">)</span>
+</span></span><span data-line="44"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">rows</span><span class="tok-p">(),</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=25&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="45"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;PAGES=25&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="46"><span>
+</span></span><span data-line="47"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_reject_changed_input_and_mismatched_draft</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="48"><span>        <span class="tok-n">draft</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">)</span>
+</span></span><span data-line="49"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;changed input&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="50"><span>            <span class="tok-n">draft</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">)</span>
+</span></span><span data-line="51"><span>        <span class="tok-k">with</span> <span class="tok-n">closing</span><span class="tok-p">(</span><span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">))</span> <span class="tok-k">as</span> <span class="tok-n">db</span><span class="tok-p">:</span>
+</span></span><span data-line="52"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;UPDATE drafts SET body=&#39;pages=99&#39; WHERE job=&#39;r1&#39;&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="53"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">commit</span><span class="tok-p">()</span>
+</span></span><span data-line="54"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;inconsistent draft&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="55"><span>            <span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">)</span>
+</span></span><span data-line="56"><span>
+</span></span><span data-line="57"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_retry_preview_preserves_one_draft</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="58"><span>        <span class="tok-k">for</span> <span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">message</span> <span class="tok-ow">in</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;slow&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;created, preview=timeout&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="59"><span>                              <span class="tok-p">(</span><span class="tok-s2">&quot;fail&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;reused, preview=exit=7&quot;</span><span class="tok-p">)]:</span>
+</span></span><span data-line="60"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">RuntimeError</span><span class="tok-p">,</span> <span class="tok-n">message</span><span class="tok-p">):</span>
+</span></span><span data-line="61"><span>                <span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r9&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">)</span>
+</span></span><span data-line="62"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r9&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;PAGES=17&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="63"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">rows</span><span class="tok-p">(),</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;r9&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=17&quot;</span><span class="tok-p">)])</span>
+</span></span></code></pre>
+</details><a class="primary" href="recovery.html">下一课 →</a></article></div></main>
 <footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>

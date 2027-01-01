@@ -7,5 +7,5 @@ article: docs/recovery.md
 lab: labs/recovery.py
 test: tests/test_recovery.py
 answers: solutions/recovery.md
-tests_passed: 4
+tests_passed: 5
 next: reader_review

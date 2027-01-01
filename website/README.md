@@ -19,6 +19,8 @@ python -B -m http.server 8080 --bind 127.0.0.1 --directory docs
 
 打开 http://127.0.0.1:8080/ ，用 Ctrl+C 停止本地服务。依赖安装一次即可。其他系统准备好依赖后，从构建命令开始执行。
 
+代码高亮由 Pygments 在构建时完成。正文里的 `python source` 表示带原始行号的片段，`python project` 表示要拼入 report_demo.py 的项目代码。修改片段后同步更新对应文件并运行核验脚本。页面使用 VS Code Dark+ 风格配色，在断网状态下也可显示。
+
 ## 发布
 
 修改正文时编辑 docs 中的 Markdown。模板、样式和交互脚本在 website 下。构建会覆盖 docs 下的派生 HTML、CSS 和 JS，保留 Markdown 和 .nojekyll。GitHub Pages 从 main 的 /docs 发布，派生文件与源文件一起提交。发布前执行[检查清单](../project/QUALITY-GATES.md)。

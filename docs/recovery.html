@@ -12,7 +12,7 @@
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
 </div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
-    <a href="loop.html" >14　任务循环</a><a href="recovery.html" aria-current=page>31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把“没有消息”和“没有发生”分开</a><a href="#s1">🔵 原理篇 · 先找可能断电的缝隙</a><a href="#s2">🟡 实践篇 · 在两条指令之间把进程停掉</a><a href="#s3">🟠 进阶篇 · 把业务记录和框架检查点区分开</a><a href="#s4">🔴 架构篇 · 本地事务跨不过哪条边界</a><a href="#s5">自测、面试与交付</a></nav></aside>
+    <a href="loop.html" >14　任务循环</a><a href="recovery.html" aria-current=page>31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">串联项目</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把“没有消息”和“没有发生”分开</a><a href="#s1">🔵 原理篇 · 先找可能断电的缝隙</a><a href="#s2">🟡 实践篇 · 在两条指令之间把进程停掉</a><a href="#s3">🟠 进阶篇 · 把业务记录和框架检查点区分开</a><a href="#s4">🔴 架构篇 · 本地事务跨不过哪条边界</a><a href="#s5">自测、面试与交付</a></nav></aside>
     <article><div class="eyebrow">实验 02　/　Harness Core　 ·　 CH.31</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 把“没有消息”和“没有发生”分开</a><a href="#s1">🔵 原理篇 · 先找可能断电的缝隙</a><a href="#s2">🟡 实践篇 · 在两条指令之间把进程停掉</a><a href="#s3">🟠 进阶篇 · 把业务记录和框架检查点区分开</a><a href="#s4">🔴 架构篇 · 本地事务跨不过哪条边界</a><a href="#s5">自测、面试与交付</a></details><h1>31｜Harness Core：程序崩溃后，怎样只留一份草稿</h1>
 <blockquote>
 <p>任务耗时两小时，助手在最后一次保存时突然退出。界面没有收到“已保存”。再按一次，会不会出现两份报告？我们让一个真实的 Python 子进程在两个位置退出，再从数据库确认发生了什么。</p>
@@ -22,8 +22,8 @@
 <p>第一次打开终端，先按<a href="loop.html">第 14 章的操作说明</a>找到仓库根目录。没有安装数据库软件也可以做本课。运行 <code>python -B -c &quot;import sqlite3; print(sqlite3.sqlite_version)&quot;</code>，能打印一串版本号就具备了实验条件。网页学习者可先用纸画出下面的两张表，分别回放两个退出场景。</p>
 <h3 id="part1">一分钟实验 · 什么会随着窗口消失</h3>
 <p>在同一个终端先后执行下面两条命令。每行都会启动一个新的 Python 进程。</p>
-<pre><code class="language-bash">python -B -c &quot;pages = 20; print(pages)&quot;
-python -B -c &quot;print('pages' in globals())&quot;
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;pages = 20; print(pages)&quot;</span>
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;print(&#39;pages&#39; in globals())&quot;</span>
 </code></pre>
 <p>第一行输出 20，第二行输出 False。<code>globals()</code> 列出这次运行中的全局名字。两次命令即使在同一个窗口里，也不会自动继承上一次的 Python 变量。要让第二次调用接着做，必须把必要的事实交给能跨进程保留它们的载体。SQLite 把表保存在磁盘文件里，稍后可以用编号重新打开查询。</p>
 <p>数据库中的“表”像有固定列名的登记册。一行代表一条记录，SQL 是用来操作这些记录的语言。下面这节课只用到四个动作，即建表 CREATE、增加一行 INSERT、读取 SELECT 和修改 UPDATE。</p>
@@ -53,10 +53,26 @@ python -B -c &quot;print('pages' in globals())&quot;
 </tbody>
 </table></div>
 <p>主键（Primary Key）使同一个编号不能对应两条草稿。唯一约束只能防重复，不能告诉你下次要接着做什么，所以还需要阶段字段。草稿内容固定为上节的 20 页，两个脚本可以独立运行。</p>
+<h3 id="part3">亲手查询一张表，先不碰已有文件</h3>
+<p>把下面的代码放进仓库根目录下的新文件 <code>try_sql.py</code>，用 <code>python -B try_sql.py</code> 执行。<code>:memory:</code> 把数据库放在这一次连接的内存中，连接关闭后表也随之消失，适合练习语法。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+
+<span class="tok-n">db</span> <span class="tok-o">=</span> <span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-s2">&quot;:memory:&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;CREATE TABLE jobs(id TEXT PRIMARY KEY, phase TEXT)&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;INSERT INTO jobs VALUES (?, ?)&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">))</span>
+<span class="tok-n">row</span> <span class="tok-o">=</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;SELECT phase FROM jobs WHERE id=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,))</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">()</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">row</span><span class="tok-p">)</span>
+<span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;UPDATE jobs SET phase=? WHERE id=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">))</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">row</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;SELECT phase FROM jobs WHERE id=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,))</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">())</span>
+<span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">close</span><span class="tok-p">()</span>
+</code></pre>
+<p>你会依次看到 <code>('ready',)</code>、<code>('ready',)</code>、<code>('done',)</code>。查询返回的行像拍下的照片，更新表并不会重拍之前的照片。<code>fetchone()</code> 从结果中拿一行，哪怕只查一列，也会得到一个带逗号的元组。试着把最后一次查询中的 r1 改为 r2，找不到记录时它会返回 None。</p>
+<p>将这段实验和本章第 35 行对照。数据库里已经是 done，函数却还能根据旧的 phase 判断本次执行是首次创建。现在你可以解释这两个值为什么同时成立。注意，刚刚只验证了同一个连接内的读取行为，下一步才研究重启后还能看见什么。</p>
 <h2 id="s1">🔵 原理篇 · 先找可能断电的缝隙</h2>
 <p>假设先把草稿写到磁盘，下一步才把任务标为完成。两次写入分别提交，中间退出，重启后仍看到 ready。反过来先写 done，一旦在真正保存前退出，就会产生“显示完成但没有草稿”的假象。</p>
 <p>在同一个支持事务的数据库里，可以把两次修改放进一次 <strong>事务（Transaction）</strong>。提交（Commit）后一起可见，中途失败则回到提交前。这里的提交是数据库提交，与 Git 提交无关。把输入先单独保存，让未完成任务可发现，然后把业务结果与完成标记一起交付。</p>
-<pre><code class="language-text">进程甲                    本地数据库                      进程乙
+<pre data-label="文本"><code class="language-text">进程甲                    本地数据库                      进程乙
 登记输入 ─────────────→ ready / 无草稿
 开始写事务 → 插入草稿       尚未提交
    ├─ 此时退出             撤销未提交修改 ─────────────→ 重新创建
@@ -65,7 +81,7 @@ python -B -c &quot;print('pages' in globals())&quot;
              └─ 正常返回   返回 created
 </code></pre>
 <p>对本实验，持久状态只允许两种组合。ready 对应零份草稿，done 对应一份内容匹配的草稿。可以逐项检查这条 <strong>不变量（Invariant）</strong>。若发现 done 却无草稿，说明数据损坏或契约遭到破坏，不能悄悄生成一份新内容掩盖故障。</p>
-<h3 id="part3">用四种组合推导写入顺序</h3>
+<h3 id="part4">用四种组合推导写入顺序</h3>
 <p>先假设任务号已经登记成功，数据库正常，只有本课程序能改表。阶段有两种，草稿数也有两种，两两组合得到四格。把下表的最后一列遮住，试着替接手的人作决定。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
 <thead>
@@ -100,9 +116,47 @@ python -B -c &quot;print('pages' in globals())&quot;
 </table></div>
 <p>如果把两次写入分别提交，先写哪一张表，都必然在中间暴露一格异常组合。把两次写入放进同一笔事务后，对其他常规连接可见的状态直接从第一格跳到最后一格。写入进程内部仍要分两步做，事务保证的是两步作为一个整体提交。</p>
 <p><strong>再问一步，为什么不把登记也塞进这笔事务？</strong> 如果进程退出后仍有可靠队列保留请求，可以由队列重新送达。在本课中，另一个进程需要从数据库知道未完成的任务，因此先独立登记。若在登记前就退出，数据库里根本没有这条任务，必须由发起人或上游再次提供输入。</p>
-<h3 id="part4">为什么两个 Worker 不能都先读再写</h3>
+<h3 id="part5">为什么两个 Worker 不能都先读再写</h3>
 <p>Worker 是领取任务的执行进程。甲乙可能几乎同时读到 ready。SQLite 的 <code>BEGIN IMMEDIATE</code> 在读取这次决策所需的记录前先申请写事务。若甲先拿到，乙需等待甲提交，随后读取最新状态。示例最多等待锁约 3 秒。若仍繁忙，调用会报错，生产队列应有限重试并记录锁等待。</p>
 <p>这套做法适合很短的本地写入。把两小时模型推理放在写事务里，会让其他写任务排队。先在事务外准备输入，提交时只做短小、确定的状态变更。</p>
+<h3 id="part6">什么时候保存进度才划算</h3>
+<p>把长任务想成一段反复计算、定期保存的工作。设每做 T 秒有效计算就保存一次，每次保存耗时 C 秒。每秒有效计算平均发生 λ 次故障。假定故障很少，落在两次保存之间的位置近似均匀，忽略恢复启动时间、保存本身失败和重复失败。</p>
+<p>先算每 1 秒有效工作额外花多少秒。保存开销是 C/T。若故障刚好落在开头，几乎不用重算，落在末尾就要重算 T 秒，均匀分布下平均是 T/2。乘以每秒的故障次数，得到下式。</p>
+<pre data-label="文本"><code class="language-text">额外时间 / 有效工作时间 ≈ C/T + λT/2
+</code></pre>
+<p>这里的分母是有效工作时间。后文 <code>C/(T+C)</code> 计算的是保存占总时间的比例，两个口径不能混用。取假设值 C=2 秒，平均每 3600 秒有效计算发生一次故障，即 λ=1/3600。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>保存间隔</th>
+<th>保存开销</th>
+<th>重算开销</th>
+<th>每 100 秒有效工作额外耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>60 秒</td>
+<td>2/60</td>
+<td>60/7200</td>
+<td>约 4.17 秒</td>
+</tr>
+<tr>
+<td>120 秒</td>
+<td>2/120</td>
+<td>120/7200</td>
+<td>约 3.33 秒</td>
+</tr>
+<tr>
+<td>240 秒</td>
+<td>2/240</td>
+<td>240/7200</td>
+<td>约 4.17 秒</td>
+</tr>
+</tbody>
+</table></div>
+<p>为什么中间更好？两个正数的乘积相同，越接近时和越小。可以把 <code>(√a−√b)² ≥ 0</code> 展开得到 <code>a+b ≥ 2√(ab)</code>。这里两项相乘总是 Cλ/2，所以让它们相等可得 <code>T = √(2C/λ) = 120 秒</code>。即使没学过开方，也可以先用表格逐个试算。</p>
+<p>这个结果只适用于允许重算的工作。若业务要求最多丢失 30 秒的计算进度，就不能选 120 秒。对于外部转账或发送邮件，更不能等到下一个定时保存点才登记意图。先识别不可重复的效果，再讨论性能。</p>
 <section id="lab" data-lab="recovery"><div class="titleline"><h2>交互实验</h2>
         <span>浏览器模拟 · 不执行系统操作</span></div>
         <div class="controls"><label>场景 <select id="mode"></select></label>
@@ -110,52 +164,52 @@ python -B -c &quot;print('pages' in globals())&quot;
         <button type="button" class="primary" id="next">下一步 →</button></div>
         <div class="path"><span data-node="0"><i>1</i>登记</span><span data-node="1"><i>2</i>事务</span><span data-node="2"><i>3</i>回执</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 在两条指令之间把进程停掉</h2>
 <p>在仓库根目录运行。每组使用不同的任务编号。重复整组实验时把编号换成未使用的新值。已完成任务不会再走首次插入的分支，所以第二次运行 before 可能直接显示 reused。</p>
-<h3 id="part5">实验 A，提交前退出</h3>
-<pre><code class="language-bash">python labs/recovery.py before --task sample-a
-python labs/recovery.py none --task sample-a
-python labs/recovery.py none --task sample-a
+<h3 id="part7">实验 A，提交前退出</h3>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>before<span class="tok-w"> </span>--task<span class="tok-w"> </span>sample-a
+python<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>none<span class="tok-w"> </span>--task<span class="tok-w"> </span>sample-a
+python<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>none<span class="tok-w"> </span>--task<span class="tok-w"> </span>sample-a
 </code></pre>
 <p>第一条故意退出，退出码 21，没有正常输出。PowerShell 可立即查看 <code>$LASTEXITCODE</code>，Bash 查看 <code>$?</code>。第二条打印 <code>created pages=20</code>，第三条打印 <code>reused pages=20</code>。若终端设置了遇错停止，分开运行。</p>
-<h3 id="part6">实验 B，提交后丢失回执</h3>
-<pre><code class="language-bash">python labs/recovery.py after --task sample-b
-python labs/recovery.py none --task sample-b
-python -m unittest discover -s tests -p test_recovery.py -v
+<h3 id="part8">实验 B，提交后丢失回执</h3>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>after<span class="tok-w"> </span>--task<span class="tok-w"> </span>sample-b
+python<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>none<span class="tok-w"> </span>--task<span class="tok-w"> </span>sample-b
+python<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span>test_recovery.py<span class="tok-w"> </span>-v
 </code></pre>
 <p>第一条的退出码是 22。第二条直接得到 <code>reused pages=20</code>。两组的首次执行都没有打印成功消息，恢复动作却不同。判断依据来自已提交事实。</p>
-<h3 id="part7">实验 C，把两个时间点放在同一张表里</h3>
+<h3 id="part9">实验 C，把两个时间点放在同一张表里</h3>
 <p>这次用另一个文件，避免把 A 和 B 两组记录混进来。每行都要单独执行。若已跑过这一组，请把下面所有 <code>compare-01.sqlite</code> 一起换成未使用的名字。先不要运行 none。</p>
-<pre><code class="language-bash">python -B labs/recovery.py before --db .local/artifacts/compare-01.sqlite --task left
-python -B labs/recovery.py after --db .local/artifacts/compare-01.sqlite --task right
-python -B -c &quot;import sqlite3; db=sqlite3.connect('file:.local/artifacts/compare-01.sqlite?mode=ro',uri=True); print(db.execute('SELECT id, phase, body FROM jobs LEFT JOIN drafts ON id=job ORDER BY id').fetchall()); db.close()&quot;
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>before<span class="tok-w"> </span>--db<span class="tok-w"> </span>.local/artifacts/compare-01.sqlite<span class="tok-w"> </span>--task<span class="tok-w"> </span>left
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>after<span class="tok-w"> </span>--db<span class="tok-w"> </span>.local/artifacts/compare-01.sqlite<span class="tok-w"> </span>--task<span class="tok-w"> </span>right
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;import sqlite3; db=sqlite3.connect(&#39;file:.local/artifacts/compare-01.sqlite?mode=ro&#39;,uri=True); print(db.execute(&#39;SELECT id, phase, body FROM jobs LEFT JOIN drafts ON id=job ORDER BY id&#39;).fetchall()); db.close()&quot;</span>
 </code></pre>
 <p>第三行的预期结果如下。None 表示这一行没有匹配到草稿正文。</p>
-<pre><code class="language-text">[('left', 'ready', None), ('right', 'done', 'pages=20')]
+<pre data-label="文本"><code class="language-text">[(&#x27;left&#x27;, &#x27;ready&#x27;, None), (&#x27;right&#x27;, &#x27;done&#x27;, &#x27;pages=20&#x27;)]
 </code></pre>
 <p>现在再运行下面两条命令。先用手指指着上表，预测哪一行会改变。</p>
-<pre><code class="language-bash">python -B labs/recovery.py none --db .local/artifacts/compare-01.sqlite --task left
-python -B labs/recovery.py none --db .local/artifacts/compare-01.sqlite --task right
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>none<span class="tok-w"> </span>--db<span class="tok-w"> </span>.local/artifacts/compare-01.sqlite<span class="tok-w"> </span>--task<span class="tok-w"> </span>left
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/recovery.py<span class="tok-w"> </span>none<span class="tok-w"> </span>--db<span class="tok-w"> </span>.local/artifacts/compare-01.sqlite<span class="tok-w"> </span>--task<span class="tok-w"> </span>right
 </code></pre>
 <p>依次得到 <code>created pages=20</code> 和 <code>reused pages=20</code>。重新执行刚才的第三条查询，两条记录都会变成 done，各有一份草稿。这里改变的只有恢复请求，数据库和编号都保持原样。如果你把数据库文件名也换掉了，两次运行就不会共享记录。</p>
-<h3 id="part8">进一小步 · 自己写出草稿计数查询</h3>
+<h3 id="part10">进一小步 · 自己写出草稿计数查询</h3>
 <p>回到实验 A 和 B 的默认数据库。另选新编号分别执行 before 和 after，先别运行 none。然后在项目根目录进入 <code>python</code> 解释器，输入下列代码。数据库 URI 使用只读模式，路径拼错时会失败，避免打开一份新的空库。</p>
-<pre><code class="language-python">import sqlite3
-db = sqlite3.connect(&quot;file:.local/artifacts/report.sqlite?mode=ro&quot;, uri=True)
-query = &quot;&quot;&quot;SELECT j.id, j.phase, count(d.job)
-           FROM jobs AS j LEFT JOIN drafts AS d ON d.job=j.id
-           GROUP BY j.id, j.phase ORDER BY j.id&quot;&quot;&quot;
-print(db.execute(query).fetchall())
-db.close()
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+<span class="tok-n">db</span> <span class="tok-o">=</span> <span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-s2">&quot;file:.local/artifacts/report.sqlite?mode=ro&quot;</span><span class="tok-p">,</span> <span class="tok-n">uri</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+<span class="tok-n">query</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;&quot;&quot;SELECT j.id, j.phase, count(d.job)</span>
+<span class="tok-s2">           FROM jobs AS j LEFT JOIN drafts AS d ON d.job=j.id</span>
+<span class="tok-s2">           GROUP BY j.id, j.phase ORDER BY j.id&quot;&quot;&quot;</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">fetchall</span><span class="tok-p">())</span>
+<span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">close</span><span class="tok-p">()</span>
 </code></pre>
 <p>LEFT JOIN 把没有草稿的任务也保留下来。<code>count(d.job)</code> 只数非空的草稿编号，若写成 <code>count(*)</code>，未匹配的那一行也会算进去。预期 before 对应 ready、0，after 对应 done、1。自动化测试在独立临时库内验证这两组结果和两个进程同时提交的情况。</p>
 <h3 id="walk">跟着行号读完整程序</h3>
 <p>对照 <a href="#code">recovery.py</a>，先在第 31 行画一条竖线。每遇到一次写入，就问自己“现在别的连接能看见吗？”这些片段来自同一个文件，只需运行上面的完整命令。</p>
 <h4>第 1–5 行 · 先分清四个工具</h4>
-<pre><code><span data-line="1">&quot;&quot;&quot;一次本地事务同时保存草稿和完成状态。仅模拟进程退出。&quot;&quot;&quot;
-</span><span data-line="2">import argparse
-</span><span data-line="3">import os
-</span><span data-line="4">import sqlite3
-</span><span data-line="5">from pathlib import Path
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-sd">&quot;&quot;&quot;一次本地事务同时保存草稿和完成状态。仅模拟进程退出。&quot;&quot;&quot;</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">argparse</span>
+</span></span><span data-line="3"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">os</span>
+</span></span><span data-line="4"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+</span></span><span data-line="5"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span></code></pre>
 <ul>
 <li><strong>1 行</strong>　文件说明限定了实验范围，只测试进程突然退出。</li>
 <li><strong>2 行</strong>　argparse 把终端参数交给程序。</li>
@@ -164,18 +218,18 @@ db.close()
 <li><strong>5 行</strong>　Path 把路径文字变成可以查找父目录、创建目录的对象。</li>
 </ul>
 <h4>第 8–18 行 · 打开文件，准备两张空表</h4>
-<pre><code><span data-line="8">def save(path, fault=&quot;none&quot;, task=&quot;report-01&quot;, pages=20):
-</span><span data-line="9">    path = Path(path)
-</span><span data-line="10">    path.parent.mkdir(parents=True, exist_ok=True)
-</span><span data-line="11">    db = sqlite3.connect(path, timeout=3, isolation_level=None)
-</span><span data-line="12">    try:
-</span><span data-line="13">        db.executescript(&quot;&quot;&quot;
-</span><span data-line="14">            CREATE TABLE IF NOT EXISTS jobs(
-</span><span data-line="15">                id TEXT PRIMARY KEY, pages INTEGER NOT NULL, phase TEXT NOT NULL);
-</span><span data-line="16">            CREATE TABLE IF NOT EXISTS drafts(
-</span><span data-line="17">                job TEXT PRIMARY KEY, body TEXT NOT NULL);
-</span><span data-line="18">        &quot;&quot;&quot;)
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="8"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">save</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">fault</span><span class="tok-o">=</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;report-01&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">path</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">path</span><span class="tok-o">.</span><span class="tok-n">parent</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>    <span class="tok-n">db</span> <span class="tok-o">=</span> <span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-n">isolation_level</span><span class="tok-o">=</span><span class="tok-kc">None</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">executescript</span><span class="tok-p">(</span><span class="tok-s2">&quot;&quot;&quot;</span>
+</span></span><span data-line="14"><span><span class="tok-s2">            CREATE TABLE IF NOT EXISTS jobs(</span>
+</span></span><span data-line="15"><span><span class="tok-s2">                id TEXT PRIMARY KEY, pages INTEGER NOT NULL, phase TEXT NOT NULL);</span>
+</span></span><span data-line="16"><span><span class="tok-s2">            CREATE TABLE IF NOT EXISTS drafts(</span>
+</span></span><span data-line="17"><span><span class="tok-s2">                job TEXT PRIMARY KEY, body TEXT NOT NULL);</span>
+</span></span><span data-line="18"><span><span class="tok-s2">        &quot;&quot;&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
 <ul>
 <li><strong>8 行</strong>　函数接收保存位置、故障开关、任务号和页数。只有路径没有默认值，命令行在第 44 行提供它。</li>
 <li><strong>9–10 行</strong>　把位置转成路径对象，确保父目录存在。<code>parents=True</code> 会一并创建缺少的上层目录，<code>exist_ok=True</code> 接受已存在的目录。</li>
@@ -185,14 +239,14 @@ db.close()
 <li><strong>16–18 行</strong>　drafts 表用任务号作主键，每个正常任务号最多对应一份草稿。三引号结束后，右括号结束函数调用。</li>
 </ul>
 <h4>第 19–25 行 · 先登记，再取得写入机会</h4>
-<pre><code><span data-line="19">        # 先独立提交输入，重启时拒绝同一任务号下悄悄变更输入。
-</span><span data-line="20">        db.execute(&quot;INSERT OR IGNORE INTO jobs VALUES (?, ?, &#x27;ready&#x27;)&quot;, (task, pages))
-</span><span data-line="21">        db.execute(&quot;BEGIN IMMEDIATE&quot;)
-</span><span data-line="22">        original, phase = db.execute(
-</span><span data-line="23">            &quot;SELECT pages,phase FROM jobs WHERE id=?&quot;, (task,)).fetchone()
-</span><span data-line="24">        if original != pages:
-</span><span data-line="25">            raise ValueError(&quot;changed input&quot;)
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="19"><span>        <span class="tok-c1"># 先独立提交输入，重启时拒绝同一任务号下悄悄变更输入。</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;INSERT OR IGNORE INTO jobs VALUES (?, ?, &#39;ready&#39;)&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-p">))</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;BEGIN IMMEDIATE&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">original</span><span class="tok-p">,</span> <span class="tok-n">phase</span> <span class="tok-o">=</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span>
+</span></span><span data-line="23"><span>            <span class="tok-s2">&quot;SELECT pages,phase FROM jobs WHERE id=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,))</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">()</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">if</span> <span class="tok-n">original</span> <span class="tok-o">!=</span> <span class="tok-n">pages</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;changed input&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
 <ul>
 <li><strong>19–20 行</strong>　第一次把任务号、页数和 ready 登记下来。再次提交同一主键时忽略这次插入。问号留给驱动绑定实际值。此时还没进入后面的业务事务。</li>
 <li><strong>21 行</strong>　BEGIN IMMEDIATE 申请写事务。等到拿到写入机会才读状态，可以避免两个写入者都根据同一个旧状态作决定。</li>
@@ -200,15 +254,15 @@ db.close()
 <li><strong>24–25 行</strong>　对照这次传入的页数。相同任务号携带不同输入就拒绝，避免把之前的草稿交给另一个请求。异常会经过第 36–37 行。</li>
 </ul>
 <h4>第 26–33 行 · 一笔提交里有两个写操作</h4>
-<pre><code><span data-line="26">        if phase == &quot;ready&quot;:
-</span><span data-line="27">            db.execute(&quot;INSERT INTO drafts VALUES (?, ?)&quot;, (task, f&quot;pages={pages}&quot;))
-</span><span data-line="28">            if fault == &quot;before&quot;:
-</span><span data-line="29">                os._exit(21)  # 仅在独立实验进程中触发
-</span><span data-line="30">            db.execute(&quot;UPDATE jobs SET phase=&#x27;done&#x27; WHERE id=?&quot;, (task,))
-</span><span data-line="31">        db.commit()
-</span><span data-line="32">        if fault == &quot;after&quot;:
-</span><span data-line="33">            os._exit(22)
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="26"><span>        <span class="tok-k">if</span> <span class="tok-n">phase</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;INSERT INTO drafts VALUES (?, ?)&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-sa">f</span><span class="tok-s2">&quot;pages=</span><span class="tok-si">{</span><span class="tok-n">pages</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>            <span class="tok-k">if</span> <span class="tok-n">fault</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;before&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="29"><span>                <span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">_exit</span><span class="tok-p">(</span><span class="tok-mi">21</span><span class="tok-p">)</span>  <span class="tok-c1"># 仅在独立实验进程中触发</span>
+</span></span><span data-line="30"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;UPDATE jobs SET phase=&#39;done&#39; WHERE id=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,))</span>
+</span></span><span data-line="31"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">commit</span><span class="tok-p">()</span>
+</span></span><span data-line="32"><span>        <span class="tok-k">if</span> <span class="tok-n">fault</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;after&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="33"><span>            <span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">_exit</span><span class="tok-p">(</span><span class="tok-mi">22</span><span class="tok-p">)</span>
+</span></span></code></pre>
 <ul>
 <li><strong>26 行</strong>　只在读到 ready 时写新草稿。重试若读到 done，就跳到第 31 行。</li>
 <li><strong>27 行</strong>　把数值放进格式化字符串，得到 pages=20。这时当前连接能看到新行，另一连接还看不到这次插入。</li>
@@ -218,26 +272,26 @@ db.close()
 <li><strong>32–33 行</strong>　after 在提交成功后以 22 退出。即使调用者一字未收到，已提交的草稿仍在。</li>
 </ul>
 <h4>第 34–37 行 · 区分现有结果和本次动作</h4>
-<pre><code><span data-line="34">        body, = db.execute(&quot;SELECT body FROM drafts WHERE job=?&quot;, (task,)).fetchone()
-</span><span data-line="35">        return (&quot;created&quot; if phase == &quot;ready&quot; else &quot;reused&quot;, body)
-</span><span data-line="36">    finally:
-</span><span data-line="37">        db.close()
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="34"><span>        <span class="tok-n">body</span><span class="tok-p">,</span> <span class="tok-o">=</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;SELECT body FROM drafts WHERE job=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,))</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">()</span>
+</span></span><span data-line="35"><span>        <span class="tok-k">return</span> <span class="tok-p">(</span><span class="tok-s2">&quot;created&quot;</span> <span class="tok-k">if</span> <span class="tok-n">phase</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;ready&quot;</span> <span class="tok-k">else</span> <span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-n">body</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">finally</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">close</span><span class="tok-p">()</span>
+</span></span></code></pre>
 <ul>
 <li><strong>34 行</strong>　再读草稿。<code>body,</code> 用逗号拆开只含一列的行。如果声称 done 却没有结果，拆包会失败，此时要调查一致性。</li>
 <li><strong>35 行</strong>　根据第 22 行读到的旧阶段返回 created 或 reused。更新数据库不会同步改变 Python 局部变量 phase。</li>
 <li><strong>36–37 行</strong>　正常返回或普通异常都会执行 finally，关闭连接。直接退出进程会跳过这里，所以恢复不能依赖 finally 一定执行。</li>
 </ul>
 <h4>第 40–47 行 · 把终端命令送进 save</h4>
-<pre><code><span data-line="40">if __name__ == &quot;__main__&quot;:
-</span><span data-line="41">    parser = argparse.ArgumentParser()
-</span><span data-line="42">    parser.add_argument(&quot;fault&quot;, nargs=&quot;?&quot;, choices=(&quot;none&quot;, &quot;before&quot;, &quot;after&quot;),
-</span><span data-line="43">                        default=&quot;none&quot;)
-</span><span data-line="44">    parser.add_argument(&quot;--db&quot;, default=&quot;.local/artifacts/report.sqlite&quot;)
-</span><span data-line="45">    parser.add_argument(&quot;--task&quot;, default=&quot;report-01&quot;)
-</span><span data-line="46">    args = parser.parse_args()
-</span><span data-line="47">    print(*save(args.db, args.fault, args.task))
-</span></code></pre>
+<pre data-label="Python"><code class="language-python"><span data-line="40"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="41"><span>    <span class="tok-n">parser</span> <span class="tok-o">=</span> <span class="tok-n">argparse</span><span class="tok-o">.</span><span class="tok-n">ArgumentParser</span><span class="tok-p">()</span>
+</span></span><span data-line="42"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;fault&quot;</span><span class="tok-p">,</span> <span class="tok-n">nargs</span><span class="tok-o">=</span><span class="tok-s2">&quot;?&quot;</span><span class="tok-p">,</span> <span class="tok-n">choices</span><span class="tok-o">=</span><span class="tok-p">(</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;before&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;after&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="43"><span>                        <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="44"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;--db&quot;</span><span class="tok-p">,</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-s2">&quot;.local/artifacts/report.sqlite&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="45"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;--task&quot;</span><span class="tok-p">,</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-s2">&quot;report-01&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="46"><span>    <span class="tok-n">args</span> <span class="tok-o">=</span> <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">parse_args</span><span class="tok-p">()</span>
+</span></span><span data-line="47"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">fault</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">task</span><span class="tok-p">))</span>
+</span></span></code></pre>
 <ul>
 <li><strong>40–41 行</strong>　直接运行文件时构建命令行解析器。导入 save 做测试时跳过。</li>
 <li><strong>42–43 行</strong>　可选位置参数 fault 只接受 none、before、after，省略时正常保存。</li>
@@ -247,8 +301,29 @@ db.close()
 </ul>
 <p><strong>反向追踪。</strong> 当你看到 reused，倒推第 35 行使用的 phase，再定位第 23 行取值和第 26 行跳过的写入。只靠重新执行一遍 INSERT 无法解释为什么返回了旧结果。</p>
 <p>实验验证的是本地进程退出和 SQLite 事务，不覆盖整机掉电、磁盘损坏、分布式脑裂或文件系统错误的写入承诺。</p>
+<h3 id="project">串联项目 2/3 · 给报告加上可恢复的保存动作</h3>
+<p>打开第 14 章创建的 <code>my_report.py</code>，在 collect 函数结束后另起一行，顶格追加下面这段。若从这里开始，可以先复制<a href="loop.html">第 14 章</a>串联项目中的第二版函数和第一行 import。前三个参数分别是数据库文件名、任务编号和 B 的页数，fault 只用来做中断实验。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">draft</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">fault</span><span class="tok-o">=</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">):</span>
+    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">collect</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-p">)</span>
+    <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">body</span> <span class="tok-o">=</span> <span class="tok-n">recovery</span><span class="tok-o">.</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">pages</span><span class="tok-p">,</span> <span class="tok-n">fault</span><span class="tok-o">=</span><span class="tok-n">fault</span><span class="tok-p">)</span>
+    <span class="tok-k">if</span> <span class="tok-n">body</span> <span class="tok-o">!=</span> <span class="tok-sa">f</span><span class="tok-s2">&quot;pages=</span><span class="tok-si">{</span><span class="tok-n">pages</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">:</span>
+        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;inconsistent draft&quot;</span><span class="tok-p">)</span>
+    <span class="tok-k">return</span> <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">body</span>
+</code></pre>
+<p>先把代码看成三份交接凭据。collect 返回可信整数 25，save 返回本次动作与实际读出的正文，最后用 <code>f&quot;pages={pages}&quot;</code> 把 25 插进字符串，核对数据库里读出的正文。这样即使某条记录标着 done，内容意外变成 pages=99，项目也会停止。检查只是报警，不能自动修复损坏的记录。</p>
+<p><strong>步骤一，复现“保存成功，调用者以为失败”。</strong> 在仓库根目录的终端逐行执行，切勿在编辑器宿主进程中调用带 after 的函数。这里使用一个新库和一个未用过的任务号。第一次调用会直接结束那次 Python 进程，退出码为 22。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;from my_report import draft; draft(&#39;.local/artifacts/practice.sqlite&#39;, &#39;r1&#39;, 13, &#39;after&#39;)&quot;</span>
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;from my_report import draft; print(draft(&#39;.local/artifacts/practice.sqlite&#39;, &#39;r1&#39;, 13))&quot;</span>
+</code></pre>
+<p>第二行应该得到 <code>('reused', 'pages=25')</code>。如果你故意把第一行的 after 改为 before，请同时把两行的 r1 改为全新的 r2。退出码应成为 21，第二次执行得到 created。这里重新核验了页数，复用的是数据库草稿，没有恢复上一个进程的 Python 调用栈。</p>
+<p><strong>步骤二，找出错误的重试。</strong> 保持 r1，单独把 13 改回 8，尝试保存旧版报告。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;from my_report import draft; print(draft(&#39;.local/artifacts/practice.sqlite&#39;, &#39;r1&#39;, 8))&quot;</span>
+</code></pre>
+<p>应当看到 <code>ValueError: changed input</code>。不要用覆盖旧行来消除这个报错。如果确实要生成另一个版本，换一个新任务号，例如 r3。若只是网络中断，沿用原来的 r1 和 13。让读者选择编号，实际是在区分“再试一次”和“再做一份”。</p>
+<p><strong>步骤三，审查这个实现能证明什么。</strong> A 在本实验始终是 12，B 改变就会改变合计。若将来两份报告都能变，12+13 和 10+15 会得到相同合计，按页数比对就漏掉了版本变化。接入真实资料时，应把每份资料的稳定编号和版本一起持久化，再确认能否复用。</p>
+<p><a href="sandbox.html">继续生成预览</a> · <a href="#project-code">对照项目成品</a></p>
 <h2 id="s3">🟠 进阶篇 · 把业务记录和框架检查点区分开</h2>
-<h3 id="part10">精读 LangGraph 的存储后端</h3>
+<h3 id="part13">精读 LangGraph 的存储后端</h3>
 <p>固定版本来自 <a href="https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L210-L266">SqliteSaver 实现</a>。打开对应行号做静态跟踪。</p>
 <ul>
 <li>get_tuple 先取 checkpoint_ns。调用者给定 checkpoint_id 时查询指定版本，否则按 thread_id 与命名空间筛选，再按检查点 ID 降序选择最新一条。恢复历史分支与恢复最近状态是两个不同的操作。</li>
@@ -256,7 +331,45 @@ db.close()
 <li><a href="https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L458-L489">put_writes，458 行起</a>另存任务相关的中间写入。它记录的是图执行信息，不能证明某家邮件服务已送达。</li>
 </ul>
 <p>若采用 <a href="https://github.com/temporalio/sdk-python/blob/0d5b2307c06bba97aa0ddb9e1a42950ceca00062/README.md">Temporal 工作流回放</a>，则还要保证同一历史驱动相容的工作流选择，将外部操作放入可跟踪的活动。检查点重建与事件回放各有成本，二者都需要业务侧处理重复请求。</p>
-<h3 id="part11">先判断问题发生在哪一层</h3>
+<h3 id="part14">源码研究题 · 给检查点画一棵版本树</h3>
+<p>回到 <a href="https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L431-L456">LangGraph 431–456 行</a>。把线程编号固定为 t1，命名空间固定为空字符串。下面用简写 c1、c2、c3 演示字段传递，实际标识格式由框架决定。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>这次传入的配置</th>
+<th>checkpoint 对象的 id</th>
+<th>第 443 行写入的新编号</th>
+<th>第 444 行写入的父编号</th>
+<th>返回配置里的编号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>尚无编号</td>
+<td>c1</td>
+<td>c1</td>
+<td>空</td>
+<td>c1</td>
+</tr>
+<tr>
+<td>第一次返回的配置</td>
+<td>c2</td>
+<td>c2</td>
+<td>c1</td>
+<td>c2</td>
+</tr>
+<tr>
+<td>再次使用第一次返回的配置</td>
+<td>c3</td>
+<td>c3</td>
+<td>c1</td>
+<td>c3</td>
+</tr>
+</tbody>
+</table></div>
+<p>亲手画图会发现 c2 与 c3 并列。若想得到 c1 → c2 → c3，第三次必须传第二次返回的配置。检查点编号说明从哪个执行版本继续，本项目的 r1 表示业务上只想要同一份草稿。恢复到历史版本时如果每次都换一个新业务号，仍可能把一份报告发出去两次。</p>
+<p>再看 <a href="https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L475-L481">475–481 行</a>。这里用 all 检查整批写入的通道名，全部满足条件才选 REPLACE，否则选 IGNORE。比较时先看条件的作用范围，再看冲突键。只凭某一行出现 IGNORE 就断言整个系统会自动去重，会漏掉另一条分支。</p>
+<h3 id="part15">先判断问题发生在哪一层</h3>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
 <thead>
 <tr>
@@ -288,7 +401,7 @@ db.close()
 </tr>
 </tbody>
 </table></div>
-<h3 id="part12">调试与扩展</h3>
+<h3 id="part16">调试与扩展</h3>
 <p>运行 <code>python -m pdb labs/recovery.py none --task debug-01</code>。在 <code>db.commit()</code> 对应源码行下断点，用 <code>p db.in_transaction</code> 观察提交前状态，<code>n</code> 越过提交后再检查。用另一个只读连接对照可见数据。不要在共享环境长期暂停持有写锁的程序。</p>
 <p>在上述调试器中依次输入 <code>b 31</code>、<code>c</code>、<code>p db.in_transaction</code>、<code>n</code>、<code>p db.in_transaction</code>、<code>q</code>。期望从 True 变到 False。若还想看数据库外部的可见性，在提交前用第二个终端运行实验 C 的查询，替换为这次调试所用的数据库文件名。不要用当前写连接的查询代替外部观察。</p>
 <p>尝试把草稿和任务之间增加一个审计事件，要求三项同事务提交。给审计事件设置任务与事件类型的组合唯一键，扩充测试验证重试后仍只有一条完成事件。对照同步记录与额外单独提交的事务次数和崩溃窗口。</p>
@@ -297,7 +410,7 @@ db.close()
 <p>现在把“保存草稿”换成“给客户发邮件”。邮件服务已经发送，但本地未记回执就退出。SQLite 回滚无法撤销邮件。至少一次投递允许重试，至多一次尝试可能漏发。要争取一次业务效果，必须明确对端支持哪些承诺。</p>
 <p>一种方案是在业务事务里把发件意图写入发件箱表（Outbox）。独立 Worker 携带稳定的业务幂等键派发，重试沿用同一键。超时先按键查询回执。若对端不能去重也不能查询，将状态设为待核对，交人工处理。发件箱保证意图可找回，本身不保证收件人只收到一封。</p>
 <p>生产设计要区分会话 ID、任务 ID、效果 ID 与重试编号。会话中可以保存多份报告，重试编号变化不能改变同一效果的键。多机版本可用租约加单调版本号拒绝过期 Worker 的回写。恢复前再核对授权是否仍有效。对用户显示“已保存草稿，未确认外发”，比笼统显示“失败”更能阻止误操作。</p>
-<h3 id="part13">生产评审 · 先算一次写入者的负载</h3>
+<h3 id="part17">生产评审 · 先算一次写入者的负载</h3>
 <p>假设多个任务争用同一个串行写入位置，每次持锁平均 20 毫秒，忽略其他开销，理论上每秒最多完成约 <code>1000 ÷ 20 = 50</code> 次这样的写事务。每秒进来 60 次，持续 10 秒，至少多积压约 100 次。这是对特定瓶颈的估算，登记、建表和失败重试还会增加开销。不要把它当作 SQLite 的实测性能。</p>
 <p>优先测量等待写锁和实际持锁各花了多久。若事务中存在模型调用，先移出网络等待，再用相同压力复测。若持续到达量仍高于处理能力，可以按独立业务键分区或换用支持更多并发写入的存储。迁移时先用副本回放两种中断和并发案例，比较最终任务号、正文与数量。发现差异就暂停切换，保持一个权威写入端，避免两边各保存一份。</p>
 <h2 id="s5">自测、面试与交付</h2>
@@ -310,106 +423,208 @@ db.close()
 <li><strong>面试追问</strong>　把任务表搬到云数据库，就能保证发邮件恰好一次吗？</li>
 </ul>
 <p><a href="recovery-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
-<details id="code"><summary>完整程序 · labs</summary><pre><code><span data-line="1">&quot;&quot;&quot;一次本地事务同时保存草稿和完成状态。仅模拟进程退出。&quot;&quot;&quot;
-</span><span data-line="2">import argparse
-</span><span data-line="3">import os
-</span><span data-line="4">import sqlite3
-</span><span data-line="5">from pathlib import Path
-</span><span data-line="6">
-</span><span data-line="7">
-</span><span data-line="8">def save(path, fault=&quot;none&quot;, task=&quot;report-01&quot;, pages=20):
-</span><span data-line="9">    path = Path(path)
-</span><span data-line="10">    path.parent.mkdir(parents=True, exist_ok=True)
-</span><span data-line="11">    db = sqlite3.connect(path, timeout=3, isolation_level=None)
-</span><span data-line="12">    try:
-</span><span data-line="13">        db.executescript(&quot;&quot;&quot;
-</span><span data-line="14">            CREATE TABLE IF NOT EXISTS jobs(
-</span><span data-line="15">                id TEXT PRIMARY KEY, pages INTEGER NOT NULL, phase TEXT NOT NULL);
-</span><span data-line="16">            CREATE TABLE IF NOT EXISTS drafts(
-</span><span data-line="17">                job TEXT PRIMARY KEY, body TEXT NOT NULL);
-</span><span data-line="18">        &quot;&quot;&quot;)
-</span><span data-line="19">        # 先独立提交输入，重启时拒绝同一任务号下悄悄变更输入。
-</span><span data-line="20">        db.execute(&quot;INSERT OR IGNORE INTO jobs VALUES (?, ?, &#x27;ready&#x27;)&quot;, (task, pages))
-</span><span data-line="21">        db.execute(&quot;BEGIN IMMEDIATE&quot;)
-</span><span data-line="22">        original, phase = db.execute(
-</span><span data-line="23">            &quot;SELECT pages,phase FROM jobs WHERE id=?&quot;, (task,)).fetchone()
-</span><span data-line="24">        if original != pages:
-</span><span data-line="25">            raise ValueError(&quot;changed input&quot;)
-</span><span data-line="26">        if phase == &quot;ready&quot;:
-</span><span data-line="27">            db.execute(&quot;INSERT INTO drafts VALUES (?, ?)&quot;, (task, f&quot;pages={pages}&quot;))
-</span><span data-line="28">            if fault == &quot;before&quot;:
-</span><span data-line="29">                os._exit(21)  # 仅在独立实验进程中触发
-</span><span data-line="30">            db.execute(&quot;UPDATE jobs SET phase=&#x27;done&#x27; WHERE id=?&quot;, (task,))
-</span><span data-line="31">        db.commit()
-</span><span data-line="32">        if fault == &quot;after&quot;:
-</span><span data-line="33">            os._exit(22)
-</span><span data-line="34">        body, = db.execute(&quot;SELECT body FROM drafts WHERE job=?&quot;, (task,)).fetchone()
-</span><span data-line="35">        return (&quot;created&quot; if phase == &quot;ready&quot; else &quot;reused&quot;, body)
-</span><span data-line="36">    finally:
-</span><span data-line="37">        db.close()
-</span><span data-line="38">
-</span><span data-line="39">
-</span><span data-line="40">if __name__ == &quot;__main__&quot;:
-</span><span data-line="41">    parser = argparse.ArgumentParser()
-</span><span data-line="42">    parser.add_argument(&quot;fault&quot;, nargs=&quot;?&quot;, choices=(&quot;none&quot;, &quot;before&quot;, &quot;after&quot;),
-</span><span data-line="43">                        default=&quot;none&quot;)
-</span><span data-line="44">    parser.add_argument(&quot;--db&quot;, default=&quot;.local/artifacts/report.sqlite&quot;)
-</span><span data-line="45">    parser.add_argument(&quot;--task&quot;, default=&quot;report-01&quot;)
-</span><span data-line="46">    args = parser.parse_args()
-</span><span data-line="47">    print(*save(args.db, args.fault, args.task))
-</span></code></pre></details><details id="test"><summary>自动测试 · tests</summary><pre><code><span data-line="1">import sqlite3
-</span><span data-line="2">import subprocess
-</span><span data-line="3">import sys
-</span><span data-line="4">import unittest
-</span><span data-line="5">from pathlib import Path
-</span><span data-line="6">from tempfile import TemporaryDirectory
-</span><span data-line="7">from labs.recovery import save
-</span><span data-line="8">
-</span><span data-line="9">
-</span><span data-line="10">class RecoveryTests(unittest.TestCase):
-</span><span data-line="11">    def setUp(self):
-</span><span data-line="12">        root = Path(&quot;.local/tmp&quot;)
-</span><span data-line="13">        root.mkdir(parents=True, exist_ok=True)
-</span><span data-line="14">        folder = TemporaryDirectory(dir=root)
-</span><span data-line="15">        self.addCleanup(folder.cleanup)
-</span><span data-line="16">        self.path = Path(folder.name) / &quot;demo.sqlite&quot;
-</span><span data-line="17">
-</span><span data-line="18">    def crash(self, where, code):
-</span><span data-line="19">        p = subprocess.run([sys.executable, &quot;labs/recovery.py&quot;, where,
-</span><span data-line="20">                            &quot;--db&quot;, str(self.path)], timeout=10)
-</span><span data-line="21">        self.assertEqual(p.returncode, code)
-</span><span data-line="22">
-</span><span data-line="23">    def state(self):
-</span><span data-line="24">        db = sqlite3.connect(self.path)
-</span><span data-line="25">        try:
-</span><span data-line="26">            return db.execute(&quot;SELECT phase, (SELECT count(*) FROM drafts) FROM jobs&quot;).fetchone()
-</span><span data-line="27">        finally:
-</span><span data-line="28">            db.close()
-</span><span data-line="29">
-</span><span data-line="30">    def test_before_commit(self):
-</span><span data-line="31">        self.crash(&quot;before&quot;, 21)
-</span><span data-line="32">        self.assertEqual(self.state(), (&quot;ready&quot;, 0))
-</span><span data-line="33">        self.assertEqual(save(self.path), (&quot;created&quot;, &quot;pages=20&quot;))
-</span><span data-line="34">        self.assertEqual(self.state(), (&quot;done&quot;, 1))
-</span><span data-line="35">
-</span><span data-line="36">    def test_lost_reply(self):
-</span><span data-line="37">        self.crash(&quot;after&quot;, 22)
-</span><span data-line="38">        self.assertEqual(self.state(), (&quot;done&quot;, 1))
-</span><span data-line="39">        self.assertEqual(save(self.path), (&quot;reused&quot;, &quot;pages=20&quot;))
-</span><span data-line="40">        self.assertEqual(self.state(), (&quot;done&quot;, 1))
-</span><span data-line="41">
-</span><span data-line="42">    def test_change(self):
-</span><span data-line="43">        save(self.path)
-</span><span data-line="44">        with self.assertRaises(ValueError):
-</span><span data-line="45">            save(self.path, pages=21)
-</span><span data-line="46">        self.assertEqual(save(self.path, task=&quot;other&quot;, pages=21)[0], &quot;created&quot;)
-</span><span data-line="47">
-</span><span data-line="48">    def test_concurrent(self):
-</span><span data-line="49">        cmd = [sys.executable, &quot;labs/recovery.py&quot;, &quot;--db&quot;, str(self.path)]
-</span><span data-line="50">        children = [subprocess.Popen(cmd, stdout=subprocess.PIPE) for _ in range(2)]
-</span><span data-line="51">        results = [p.communicate(timeout=10)[0].split()[0] for p in children]
-</span><span data-line="52">        self.assertCountEqual(results, [b&quot;created&quot;, b&quot;reused&quot;])
-</span><span data-line="53">        self.assertEqual(self.state(), (&quot;done&quot;, 1))
-</span></code></pre></details><a class="primary" href="sandbox.html">下一课 →</a></article></div></main>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-sd">&quot;&quot;&quot;一次本地事务同时保存草稿和完成状态。仅模拟进程退出。&quot;&quot;&quot;</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">argparse</span>
+</span></span><span data-line="3"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">os</span>
+</span></span><span data-line="4"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+</span></span><span data-line="5"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="6"><span>
+</span></span><span data-line="7"><span>
+</span></span><span data-line="8"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">save</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">fault</span><span class="tok-o">=</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;report-01&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">path</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">path</span><span class="tok-o">.</span><span class="tok-n">parent</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>    <span class="tok-n">db</span> <span class="tok-o">=</span> <span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-n">isolation_level</span><span class="tok-o">=</span><span class="tok-kc">None</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">executescript</span><span class="tok-p">(</span><span class="tok-s2">&quot;&quot;&quot;</span>
+</span></span><span data-line="14"><span><span class="tok-s2">            CREATE TABLE IF NOT EXISTS jobs(</span>
+</span></span><span data-line="15"><span><span class="tok-s2">                id TEXT PRIMARY KEY, pages INTEGER NOT NULL, phase TEXT NOT NULL);</span>
+</span></span><span data-line="16"><span><span class="tok-s2">            CREATE TABLE IF NOT EXISTS drafts(</span>
+</span></span><span data-line="17"><span><span class="tok-s2">                job TEXT PRIMARY KEY, body TEXT NOT NULL);</span>
+</span></span><span data-line="18"><span><span class="tok-s2">        &quot;&quot;&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-c1"># 先独立提交输入，重启时拒绝同一任务号下悄悄变更输入。</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;INSERT OR IGNORE INTO jobs VALUES (?, ?, &#39;ready&#39;)&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-p">))</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;BEGIN IMMEDIATE&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">original</span><span class="tok-p">,</span> <span class="tok-n">phase</span> <span class="tok-o">=</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span>
+</span></span><span data-line="23"><span>            <span class="tok-s2">&quot;SELECT pages,phase FROM jobs WHERE id=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,))</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">()</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">if</span> <span class="tok-n">original</span> <span class="tok-o">!=</span> <span class="tok-n">pages</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;changed input&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">if</span> <span class="tok-n">phase</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;INSERT INTO drafts VALUES (?, ?)&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-sa">f</span><span class="tok-s2">&quot;pages=</span><span class="tok-si">{</span><span class="tok-n">pages</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>            <span class="tok-k">if</span> <span class="tok-n">fault</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;before&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="29"><span>                <span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">_exit</span><span class="tok-p">(</span><span class="tok-mi">21</span><span class="tok-p">)</span>  <span class="tok-c1"># 仅在独立实验进程中触发</span>
+</span></span><span data-line="30"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;UPDATE jobs SET phase=&#39;done&#39; WHERE id=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,))</span>
+</span></span><span data-line="31"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">commit</span><span class="tok-p">()</span>
+</span></span><span data-line="32"><span>        <span class="tok-k">if</span> <span class="tok-n">fault</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;after&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="33"><span>            <span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">_exit</span><span class="tok-p">(</span><span class="tok-mi">22</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>        <span class="tok-n">body</span><span class="tok-p">,</span> <span class="tok-o">=</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;SELECT body FROM drafts WHERE job=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,))</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">()</span>
+</span></span><span data-line="35"><span>        <span class="tok-k">return</span> <span class="tok-p">(</span><span class="tok-s2">&quot;created&quot;</span> <span class="tok-k">if</span> <span class="tok-n">phase</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;ready&quot;</span> <span class="tok-k">else</span> <span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-n">body</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">finally</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>        <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">close</span><span class="tok-p">()</span>
+</span></span><span data-line="38"><span>
+</span></span><span data-line="39"><span>
+</span></span><span data-line="40"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="41"><span>    <span class="tok-n">parser</span> <span class="tok-o">=</span> <span class="tok-n">argparse</span><span class="tok-o">.</span><span class="tok-n">ArgumentParser</span><span class="tok-p">()</span>
+</span></span><span data-line="42"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;fault&quot;</span><span class="tok-p">,</span> <span class="tok-n">nargs</span><span class="tok-o">=</span><span class="tok-s2">&quot;?&quot;</span><span class="tok-p">,</span> <span class="tok-n">choices</span><span class="tok-o">=</span><span class="tok-p">(</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;before&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;after&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="43"><span>                        <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="44"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;--db&quot;</span><span class="tok-p">,</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-s2">&quot;.local/artifacts/report.sqlite&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="45"><span>    <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">add_argument</span><span class="tok-p">(</span><span class="tok-s2">&quot;--task&quot;</span><span class="tok-p">,</span> <span class="tok-n">default</span><span class="tok-o">=</span><span class="tok-s2">&quot;report-01&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="46"><span>    <span class="tok-n">args</span> <span class="tok-o">=</span> <span class="tok-n">parser</span><span class="tok-o">.</span><span class="tok-n">parse_args</span><span class="tok-p">()</span>
+</span></span><span data-line="47"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">fault</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-o">.</span><span class="tok-n">task</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">subprocess</span>
+</span></span><span data-line="3"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sys</span>
+</span></span><span data-line="4"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="5"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="6"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span><span data-line="7"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.recovery</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">save</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">RecoveryTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">folder</span> <span class="tok-o">=</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">addCleanup</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-o">.</span><span class="tok-n">cleanup</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-o">.</span><span class="tok-n">name</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;demo.sqlite&quot;</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">crash</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">where</span><span class="tok-p">,</span> <span class="tok-n">code</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-n">p</span> <span class="tok-o">=</span> <span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">([</span><span class="tok-n">sys</span><span class="tok-o">.</span><span class="tok-n">executable</span><span class="tok-p">,</span> <span class="tok-s2">&quot;labs/recovery.py&quot;</span><span class="tok-p">,</span> <span class="tok-n">where</span><span class="tok-p">,</span>
+</span></span><span data-line="20"><span>                            <span class="tok-s2">&quot;--db&quot;</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">)],</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">p</span><span class="tok-o">.</span><span class="tok-n">returncode</span><span class="tok-p">,</span> <span class="tok-n">code</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>
+</span></span><span data-line="23"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">state</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">db</span> <span class="tok-o">=</span> <span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="26"><span>            <span class="tok-k">return</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;SELECT phase, (SELECT count(*) FROM drafts) FROM jobs&quot;</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">()</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">finally</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">close</span><span class="tok-p">()</span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_before_commit</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">crash</span><span class="tok-p">(</span><span class="tok-s2">&quot;before&quot;</span><span class="tok-p">,</span> <span class="tok-mi">21</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">(),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">))</span>
+</span></span><span data-line="33"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;created&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="34"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">(),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span><span data-line="35"><span>
+</span></span><span data-line="36"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_lost_reply</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">crash</span><span class="tok-p">(</span><span class="tok-s2">&quot;after&quot;</span><span class="tok-p">,</span> <span class="tok-mi">22</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">(),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span><span data-line="39"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="40"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">(),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span><span data-line="41"><span>
+</span></span><span data-line="42"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_change</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="43"><span>        <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">)</span>
+</span></span><span data-line="44"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="45"><span>            <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">21</span><span class="tok-p">)</span>
+</span></span><span data-line="46"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;other&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">21</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;created&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="47"><span>
+</span></span><span data-line="48"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_task_versions</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="49"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">25</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;created&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=25&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="50"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;r2&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;created&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="51"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;changed input&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="52"><span>            <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">)</span>
+</span></span><span data-line="53"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">25</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=25&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="54"><span>
+</span></span><span data-line="55"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_concurrent</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="56"><span>        <span class="tok-n">cmd</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">sys</span><span class="tok-o">.</span><span class="tok-n">executable</span><span class="tok-p">,</span> <span class="tok-s2">&quot;labs/recovery.py&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;--db&quot;</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-p">)]</span>
+</span></span><span data-line="57"><span>        <span class="tok-n">children</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">Popen</span><span class="tok-p">(</span><span class="tok-n">cmd</span><span class="tok-p">,</span> <span class="tok-n">stdout</span><span class="tok-o">=</span><span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">PIPE</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">_</span> <span class="tok-ow">in</span> <span class="tok-nb">range</span><span class="tok-p">(</span><span class="tok-mi">2</span><span class="tok-p">)]</span>
+</span></span><span data-line="58"><span>        <span class="tok-n">results</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">p</span><span class="tok-o">.</span><span class="tok-n">communicate</span><span class="tok-p">(</span><span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">]</span><span class="tok-o">.</span><span class="tok-n">split</span><span class="tok-p">()[</span><span class="tok-mi">0</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">p</span> <span class="tok-ow">in</span> <span class="tok-n">children</span><span class="tok-p">]</span>
+</span></span><span data-line="59"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertCountEqual</span><span class="tok-p">(</span><span class="tok-n">results</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-sa">b</span><span class="tok-s2">&quot;created&quot;</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="60"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">state</span><span class="tok-p">(),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="project-code"><summary>串联项目成品 · report_demo.py</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">loop</span><span class="tok-p">,</span> <span class="tok-n">recovery</span><span class="tok-p">,</span> <span class="tok-n">sandbox</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">collect</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">3</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-n">loop</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-o">=</span><span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-n">budget</span><span class="tok-p">)</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="7"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">return</span> <span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-s2">&quot;total&quot;</span><span class="tok-p">]</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">draft</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">fault</span><span class="tok-o">=</span><span class="tok-s2">&quot;none&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">collect</span><span class="tok-p">(</span><span class="tok-n">b_pages</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">body</span> <span class="tok-o">=</span> <span class="tok-n">recovery</span><span class="tok-o">.</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">pages</span><span class="tok-p">,</span> <span class="tok-n">fault</span><span class="tok-o">=</span><span class="tok-n">fault</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">if</span> <span class="tok-n">body</span> <span class="tok-o">!=</span> <span class="tok-sa">f</span><span class="tok-s2">&quot;pages=</span><span class="tok-si">{</span><span class="tok-n">pages</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;inconsistent draft&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">return</span> <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">body</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>
+</span></span><span data-line="19"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">preview</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-o">=</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>    <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">body</span> <span class="tok-o">=</span> <span class="tok-n">draft</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">b_pages</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>    <span class="tok-n">output</span> <span class="tok-o">=</span> <span class="tok-n">sandbox</span><span class="tok-o">.</span><span class="tok-n">render</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-o">=</span><span class="tok-n">body</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">if</span> <span class="tok-n">output</span> <span class="tok-o">!=</span> <span class="tok-n">body</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-p">():</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">raise</span> <span class="tok-ne">RuntimeError</span><span class="tok-p">(</span><span class="tok-sa">f</span><span class="tok-s2">&quot;draft=</span><span class="tok-si">{</span><span class="tok-n">action</span><span class="tok-si">}</span><span class="tok-s2">, preview=</span><span class="tok-si">{</span><span class="tok-n">output</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">return</span> <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">output</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>
+</span></span><span data-line="27"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/artifacts/demo.sqlite&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;report-v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="project-test"><summary>集成测试 · tests/test_report.py</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">subprocess</span>
+</span></span><span data-line="3"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sys</span>
+</span></span><span data-line="4"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="5"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">contextlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">closing</span>
+</span></span><span data-line="6"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="7"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">report_demo</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">collect</span><span class="tok-p">,</span> <span class="tok-n">draft</span><span class="tok-p">,</span> <span class="tok-n">preview</span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">ReportTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>        <span class="tok-n">directory</span> <span class="tok-o">=</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">addCleanup</span><span class="tok-p">(</span><span class="tok-n">directory</span><span class="tok-o">.</span><span class="tok-n">cleanup</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">directory</span><span class="tok-o">.</span><span class="tok-n">name</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;report.sqlite&quot;</span>
+</span></span><span data-line="19"><span>
+</span></span><span data-line="20"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">rows</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">with</span> <span class="tok-n">closing</span><span class="tok-p">(</span><span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">))</span> <span class="tok-k">as</span> <span class="tok-n">db</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>            <span class="tok-k">return</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span>
+</span></span><span data-line="23"><span>                <span class="tok-s2">&quot;SELECT id, phase, body FROM jobs LEFT JOIN drafts ON id=job ORDER BY id&quot;</span>
+</span></span><span data-line="24"><span>            <span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">fetchall</span><span class="tok-p">()</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_input_reaches_preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">for</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">):</span>
+</span></span><span data-line="28"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-p">),</span> <span class="tok-n">b</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;created&quot;</span><span class="tok-p">,</span> <span class="tok-sa">f</span><span class="tok-s2">&quot;PAGES=</span><span class="tok-si">{</span><span class="tok-mi">12</span><span class="tok-o">+</span><span class="tok-n">b</span><span class="tok-si">}</span><span class="tok-s2">&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="29"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">rows</span><span class="tok-p">()),</span> <span class="tok-mi">4</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>
+</span></span><span data-line="31"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_no_write_on_bad_input</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>            <span class="tok-n">collect</span><span class="tok-p">(</span><span class="tok-mi">13</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad_data&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="35"><span>            <span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;13&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">exists</span><span class="tok-p">())</span>
+</span></span><span data-line="37"><span>
+</span></span><span data-line="38"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_commit_then_crash</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="39"><span>        <span class="tok-n">child</span> <span class="tok-o">=</span> <span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span>
+</span></span><span data-line="40"><span>            <span class="tok-p">[</span><span class="tok-n">sys</span><span class="tok-o">.</span><span class="tok-n">executable</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span>
+</span></span><span data-line="41"><span>             <span class="tok-s2">&quot;import sys; from report_demo import draft; draft(sys.argv[1], &#39;r1&#39;, 13, &#39;after&#39;)&quot;</span><span class="tok-p">,</span>
+</span></span><span data-line="42"><span>             <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">)],</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">)</span>
+</span></span><span data-line="43"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">child</span><span class="tok-o">.</span><span class="tok-n">returncode</span><span class="tok-p">,</span> <span class="tok-mi">22</span><span class="tok-p">)</span>
+</span></span><span data-line="44"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">rows</span><span class="tok-p">(),</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=25&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="45"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;PAGES=25&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="46"><span>
+</span></span><span data-line="47"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_reject_changed_input_and_mismatched_draft</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="48"><span>        <span class="tok-n">draft</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">)</span>
+</span></span><span data-line="49"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;changed input&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="50"><span>            <span class="tok-n">draft</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">)</span>
+</span></span><span data-line="51"><span>        <span class="tok-k">with</span> <span class="tok-n">closing</span><span class="tok-p">(</span><span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">))</span> <span class="tok-k">as</span> <span class="tok-n">db</span><span class="tok-p">:</span>
+</span></span><span data-line="52"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;UPDATE drafts SET body=&#39;pages=99&#39; WHERE job=&#39;r1&#39;&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="53"><span>            <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">commit</span><span class="tok-p">()</span>
+</span></span><span data-line="54"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;inconsistent draft&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="55"><span>            <span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">)</span>
+</span></span><span data-line="56"><span>
+</span></span><span data-line="57"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_retry_preview_preserves_one_draft</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="58"><span>        <span class="tok-k">for</span> <span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">message</span> <span class="tok-ow">in</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;slow&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;created, preview=timeout&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="59"><span>                              <span class="tok-p">(</span><span class="tok-s2">&quot;fail&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;reused, preview=exit=7&quot;</span><span class="tok-p">)]:</span>
+</span></span><span data-line="60"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">RuntimeError</span><span class="tok-p">,</span> <span class="tok-n">message</span><span class="tok-p">):</span>
+</span></span><span data-line="61"><span>                <span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r9&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">)</span>
+</span></span><span data-line="62"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r9&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;PAGES=17&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="63"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">rows</span><span class="tok-p">(),</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;r9&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=17&quot;</span><span class="tok-p">)])</span>
+</span></span></code></pre>
+</details><a class="primary" href="sandbox.html">下一课 →</a></article></div></main>
 <footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>

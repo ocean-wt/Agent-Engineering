@@ -1,8 +1,8 @@
-edition: "1.0-review.2"
+edition: "1.0-review.3"
 approved_phases: [0, 1, 2, 3]
 current_phase: 4
-review_round: 2
-feedback: "加强零基础引导、第一性原理推导与逐行实验"
+review_round: 3
+feedback: "继续加强基础、推导、源码与工程实践，改用 VS Code 风格代码配色"
 status: awaiting_reader_review
 bulk_authoring_approved: false
 root: 'F:\workspace'
