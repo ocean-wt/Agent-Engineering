@@ -18,6 +18,10 @@ class SandboxTests(unittest.TestCase):
     def test_normal(self):
         self.assertEqual(render(root=self.root), "PAGES=20")
 
+    def test_input_is_per_job(self):
+        for text in ("pages=25", "pages=12", "pages=25"):
+            self.assertEqual(render(root=self.root, text=text), text.upper())
+
     def test_failure(self):
         self.assertEqual(render("fail", self.root), "exit=7")
 
