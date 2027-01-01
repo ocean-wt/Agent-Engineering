@@ -16,6 +16,39 @@ def test_empty(self):
 
 也要保留拒绝未知模式的测试，不能为增加分支而放开任意输入。
 
+### 可运行的计时与清理对照
+
+把下面的代码另存为仓库根目录里的 `check_sandbox.py`，运行 `python -B check_sandbox.py`。实验只打印本机测量值，不能事先写死成某一毫秒数。
+
+```python exercise
+from pathlib import Path
+from statistics import median
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from labs.sandbox import render
+
+Path(".local/tmp").mkdir(parents=True, exist_ok=True)
+with TemporaryDirectory(dir=".local/tmp") as folder:
+    root = Path(folder)
+    timings = []
+    for i in range(6):
+        start = perf_counter()
+        result = render("normal", root)
+        elapsed = (perf_counter() - start) * 1000
+        assert result == "PAGES=20"
+        assert not list(root.iterdir())
+        timings.append(elapsed)
+    print("first_ms", round(timings[0], 1))
+    print("next_five_median_ms", round(median(timings[1:]), 1))
+    for mode, expected in [("fail", "exit=7"), ("slow", "timeout")]:
+        result = render(mode, root)
+        assert result == expected
+        assert not list(root.iterdir())
+        print(mode, result, "clean")
+```
+
+最后两行应为 `fail exit=7 clean` 和 `slow timeout clean`。把后五次测量从小到大排列，排在第三位的数就是中位数。计时从调用 render 前到返回后，包含分配、启动、等待、回收，排除了后面的目录检查。要单独分析耗时，应在函数内部额外记录启动前、子进程返回后、离开 with 后的时间。
+
 ## L4–L5 与面试
 
 每次 render 都新建进程，循环五次只测得连续创建，不能自称测试了常驻进程池。可分别记录首次、后续、超时和清理。无热池时写明尚未验证。可信本地脚本可用受控子进程，跨租户需按威胁模型选择加强容器或独立虚拟机并限制可见资源。复用时验证工作区与用户状态清除。快照反映过去的界面，订单、授权和已产生的外部动作都可能改变，提交前须重新核对。
