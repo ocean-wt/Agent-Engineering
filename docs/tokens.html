@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>10｜语言模型与分词，五个字符怎样变成三个 token？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 先把文字换成机器认识的编号</a><a href="#s1">🔵 原理篇 · 先确定怎样切，再谈还剩多少位置</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 对照真实 BPE 实现的候选队列</a><a href="#s4">🔴 架构篇 · 把计数放在真正发送请求之前</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" aria-current=page>10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a></div></nav></aside>
+    <article><div class="eyebrow">实验 11　/　Tokenization　 ·　 CH.10</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 先把文字换成机器认识的编号</a><a href="#s1">🔵 原理篇 · 先确定怎样切，再谈还剩多少位置</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 对照真实 BPE 实现的候选队列</a><a href="#s4">🔴 架构篇 · 把计数放在真正发送请求之前</a><a href="#s5">自测、面试与交付</a></details><h1>10｜语言模型与分词，五个字符怎样变成三个 token？</h1>
+<blockquote>
+<p>你给助手留下了 10 个位置。格式占 2 个，答案至少要留 4 个。用户输入“报告A报告”，明明只有五个字符，究竟能不能放进去？</p>
+</blockquote>
+<p>先读 <a href="records.html">第 02 章</a> 的字典和列表。基础实验只需 Python 3.10+，用四个词表项和一条合并规则拆开看编码过程。选做实验用 Hugging Face Tokenizers 复核编号，无需模型权重或账号。</p>
+<h2 id="s0">🟢 基础篇 · 先把文字换成机器认识的编号</h2>
+<p>图书馆给每种书一个编号，借阅系统可以用编号查到相应记录。模型也会用编号查表，但它查出的是一组经过训练的数字，称为嵌入向量。编号本身只负责定位，编号 3 不代表比编号 1 更重要，也不保证含义接近编号 2。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>名词</th>
+<th>作用</th>
+<th>本章例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>字符</td>
+<td>描述文本的单位之一</td>
+<td>Python 中“报告A报告”长度为 5</td>
+</tr>
+<tr>
+<td>字节</td>
+<td>存储或传输编码后的数据</td>
+<td>UTF-8 下这段文本占 13 字节</td>
+</tr>
+<tr>
+<td>token</td>
+<td>分词器交给模型的单元</td>
+<td>可能是“报”，也可能是“报告”</td>
+</tr>
+<tr>
+<td>词表 Vocabulary</td>
+<td>把可用单元映射为编号</td>
+<td>报→0，告→1，A→2，报告→3</td>
+</tr>
+<tr>
+<td>上下文窗口</td>
+<td>一次模型计算可容纳的位置范围</td>
+<td>本课用输入与输出共享的 10 个位置做演示</td>
+</tr>
+</tbody>
+</table></div>
+<p>4 个汉字各占 3 个 UTF-8 字节，A 占 1 个字节，合计 13。这个算法只适用于这串字符。组合字符、表情和其他文字会让肉眼看到的字数、Python 字符串长度、字节数产生不同结果。可以先运行 <code>python -c &quot;s='报告A报告'; print(len(s),len(s.encode('utf8')))&quot;</code> 核对。</p>
+<h3 id="part1">语言模型怎样接着往下写</h3>
+<p>以自回归语言模型为例。训练时，把真实文本切成编号，让每个位置依据已有前缀预测下一个编号。假设某条训练序列是 [3, 2, 3]，第一个位置要学着预测 2，前两个位置共同提供预测最后一个 3 的条件。常用的交叉熵损失会在模型给真实下一个编号的概率很低时产生较大惩罚。训练通过更新参数降低许多样本上的损失。</p>
+<p>推理时，模型给词表中的每个候选一个分数。把分数转换为概率，再按生成策略选出一个编号，追加后继续预测。假设三个候选概率分别为 0.6、0.3、0.1，贪心选择会取第一项，按分布采样则可能选中另外两项。这些概率描述文本续写偏好，不能拿来证明报告里的数字已经核实。</p>
+<h2 id="s1">🔵 原理篇 · 先确定怎样切，再谈还剩多少位置</h2>
+<p>BPE 是一种通过合并相邻单元建立词表的方法。训练阶段在语料中统计候选对，逐步选取合并并记录次序。编码阶段使用训练得到的规则。为看清变化，本章手工给出一条规则，把相邻且顺序正确的“报”和“告”合为“报告”。这里只演示应用规则，没有训练完整分词器。</p>
+<pre data-label="文本"><code class="language-text">原文        报   告   A   报   告
+逐字符       0    1   2    0    1
+合并后      报告      A   报告
+编号         3        2    3
+</code></pre>
+<p>定义总窗口 W、固定输入开销 H、实际正文长度 I 和期望输出 R，单位都为 token。可供生成的位置为 W − H − I。能完整预留答案的条件是 H + I + R ≤ W。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>方案</th>
+<th>正文 I</th>
+<th>可供生成</th>
+<th>预留 4 后余量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>逐字符</td>
+<td>5</td>
+<td>10 − 2 − 5 = 3</td>
+<td>−1，少一个位置</td>
+</tr>
+<tr>
+<td>合并“报告”</td>
+<td>3</td>
+<td>10 − 2 − 3 = 5</td>
+<td>1，还有一个位置</td>
+</tr>
+</tbody>
+</table></div>
+<p>换成“告报A告报”，字符和字节总数都没变，指定的相邻顺序却一次也不出现。再想想，能不能从汉字数乘一个固定比例就得出可靠的调用上限？</p>
+<section id="lab" data-lab="tokens"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>切分</span><span data-node="1"><i>2</i>编码</span><span data-node="2"><i>3</i>预算</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/tokens.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_tokens.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">[0, 1, 2, 0, 1] (3, &#x27;short&#x27;)
+[3, 2, 3] (5, &#x27;fit&#x27;)
+</code></pre>
+<p>左边是编号序列。圆括号先给预留答案之前的可用位置，再给预算判断。short 表示不足以按计划生成，fit 只说明空间够，不能保证模型一定生成指定长度。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–2 行 · 只准备四个词表项</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-n">VOCAB</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;报&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-s2">&quot;告&quot;</span><span class="tok-p">:</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;报告&quot;</span><span class="tok-p">:</span> <span class="tok-mi">3</span><span class="tok-p">}</span>
+</span></span><span data-line="2"><span><span class="tok-n">PAIR</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;报&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;告&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　字典的键是文本片段，值是自定义教学编号。实际模型要求词表与嵌入表配套。</li>
+<li><strong>2 行</strong>　用有顺序的二元组表示唯一合并规则。</li>
+</ul>
+<h4>第 5–16 行 · 移动读取位置，避免重复消费</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="5"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">encode</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-n">merge</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">ids</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">i</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">while</span> <span class="tok-n">i</span> <span class="tok-o">&lt;</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>        <span class="tok-n">piece</span> <span class="tok-o">=</span> <span class="tok-n">text</span><span class="tok-p">[</span><span class="tok-n">i</span><span class="tok-p">]</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">if</span> <span class="tok-n">merge</span> <span class="tok-ow">and</span> <span class="tok-nb">tuple</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">[</span><span class="tok-n">i</span><span class="tok-p">:</span><span class="tok-n">i</span> <span class="tok-o">+</span> <span class="tok-mi">2</span><span class="tok-p">])</span> <span class="tok-o">==</span> <span class="tok-n">PAIR</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>            <span class="tok-n">piece</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">PAIR</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">if</span> <span class="tok-n">piece</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">VOCAB</span><span class="tok-p">:</span>
+</span></span><span data-line="13"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown token&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">ids</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">VOCAB</span><span class="tok-p">[</span><span class="tok-n">piece</span><span class="tok-p">])</span>
+</span></span><span data-line="15"><span>        <span class="tok-n">i</span> <span class="tok-o">+=</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">piece</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">return</span> <span class="tok-n">ids</span>
+</span></span></code></pre>
+<ul>
+<li><strong>5–7 行</strong>　merge 控制是否启用合并。ids 存结果，i 指向下一个尚未读取的字符。</li>
+<li><strong>8–9 行</strong>　只在还有字符时循环，默认先拿一个字符。</li>
+<li><strong>10–11 行</strong>　切片最多取两个字符。转成元组后与 PAIR 比较，匹配才合成一项。末尾只剩一个字符时切片也安全。</li>
+<li><strong>12–13 行</strong>　遇到词表外字符拒绝本次编码，避免静默低估。本例没有字节回退。</li>
+<li><strong>14–16 行</strong>　查到编号才追加。按本次消费的字符数前进，合并就走两步。</li>
+</ul>
+<h4>第 19–26 行 · 分开计算总容量与答案目标</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="19"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">budget</span><span class="tok-p">(</span><span class="tok-n">ids</span><span class="tok-p">,</span> <span class="tok-n">window</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">,</span> <span class="tok-n">overhead</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-n">reserve</span><span class="tok-o">=</span><span class="tok-mi">4</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">for</span> <span class="tok-n">number</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">window</span><span class="tok-p">,</span> <span class="tok-n">overhead</span><span class="tok-p">,</span> <span class="tok-n">reserve</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">number</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">number</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;invalid budget&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>    <span class="tok-n">room</span> <span class="tok-o">=</span> <span class="tok-n">window</span> <span class="tok-o">-</span> <span class="tok-n">overhead</span> <span class="tok-o">-</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">ids</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-n">room</span> <span class="tok-o">&lt;</span> <span class="tok-n">reserve</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">return</span> <span class="tok-n">room</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">return</span> <span class="tok-n">room</span><span class="tok-p">,</span> <span class="tok-s2">&quot;fit&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>19 行</strong>　默认窗口 10、固定开销 2、期望输出 4。</li>
+<li><strong>20–22 行</strong>　逐一检查计数参数，排除负数、浮点数和布尔值。</li>
+<li><strong>23 行</strong>　len(ids) 统计编号个数，不把编号本身相加。room 若为负，连输入都放不下。</li>
+<li><strong>24–26 行</strong>　小于预留就报告不足，等于预留也允许。</li>
+</ul>
+<h4>第 29–33 行 · 保持文本不变，只切换规则</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="29"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>    <span class="tok-n">prompt</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;报告A报告&quot;</span>
+</span></span><span data-line="31"><span>    <span class="tok-k">for</span> <span class="tok-n">flag</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>        <span class="tok-n">tokens</span> <span class="tok-o">=</span> <span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-n">prompt</span><span class="tok-p">,</span> <span class="tok-n">flag</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">tokens</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-p">(</span><span class="tok-n">tokens</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>29–31 行</strong>　生成两个对照组，先关闭再启用合并。</li>
+<li><strong>32–33 行</strong>　把编码结果交给同一套预算判断，输出编号和余量。</li>
+</ul>
+<h3 id="project">项目练习 · 找一组字数一样、预算结论不同的输入</h3>
+<p>在根目录保存为 <code>count_prompt.py</code>，执行 <code>python -B count_prompt.py</code>。先圈出每个能合并的相邻对。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.tokens</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">encode</span><span class="tok-p">,</span> <span class="tok-n">budget</span>
+
+<span class="tok-k">for</span> <span class="tok-n">text</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;报告A报告&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;告报A告报&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;报告A告报&quot;</span><span class="tok-p">):</span>
+    <span class="tok-n">ids</span> <span class="tok-o">=</span> <span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">),</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-o">.</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)),</span> <span class="tok-n">ids</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-p">(</span><span class="tok-n">ids</span><span class="tok-p">))</span>
+    <span class="tok-k">assert</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-mi">5</span>
+</code></pre>
+<p>三组分别产生 3、5、4 个编号。最后一组恰好为答案保留 4 个位置。把第三组的 A 改成 B，程序会报告 unknown token。此时不能跳过 B 后继续估价。要么扩展教学词表并保证两端一致，要么换回能处理这段输入的配套分词器。</p>
+<h2 id="s3">🟠 进阶篇 · 对照真实 BPE 实现的候选队列</h2>
+<p>打开 <a href="https://github.com/huggingface/tokenizers/blob/e892882fd4608b468dcf9dc33ea95283882b8e6d/tokenizers/src/models/bpe/word.rs#L162-L210">Hugging Face Tokenizers v0.21.4 的 word.rs 第 162–210 行</a>。第 166–178 行沿相邻窗口收集候选，保留位置、优先次序和合并后的编号。第 187–205 行重新检查候选是否仍有效。想象 A、B、C 同时存在 AB 和 BC 两条候选，合并 AB 后原来的 B 已不能再单独参与 BC。第 208–210 行更新左边并标记右边已移除。</p>
+<p>调试教学版时执行 <code>python -B -m pdb labs/tokens.py</code>，输入 <code>b 15, merge</code>、<code>c</code>、<code>p (i, piece, ids)</code>。首次停在合并分支时是 0、报告、[3]。输入 <code>n</code>、<code>p i</code>，确认 i 变成 2。若出现重复的“告”，检查是否误写成每轮只前进一步。输入 <code>q</code> 退出。</p>
+<h3 id="part4">用同一份词表验证编号</h3>
+<p>选做实验使用 tokenizers 0.21.4。若未安装，可在项目的独立 Python 环境运行 <code>python -m pip install tokenizers==0.21.4</code>。保存为 <code>compare_bpe.py</code>，在仓库根目录执行 <code>python -B compare_bpe.py</code>。代码只在内存中构建小词表。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tokenizers</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Tokenizer</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tokenizers.models</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">BPE</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.tokens</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">VOCAB</span><span class="tok-p">,</span> <span class="tok-n">PAIR</span><span class="tok-p">,</span> <span class="tok-n">encode</span>
+
+<span class="tok-k">for</span> <span class="tok-n">merge</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+    <span class="tok-n">model</span> <span class="tok-o">=</span> <span class="tok-n">BPE</span><span class="tok-p">(</span><span class="tok-n">vocab</span><span class="tok-o">=</span><span class="tok-n">VOCAB</span><span class="tok-p">,</span> <span class="tok-n">merges</span><span class="tok-o">=</span><span class="tok-p">[</span><span class="tok-n">PAIR</span><span class="tok-p">]</span> <span class="tok-k">if</span> <span class="tok-n">merge</span> <span class="tok-k">else</span> <span class="tok-p">[])</span>
+    <span class="tok-n">tok</span> <span class="tok-o">=</span> <span class="tok-n">Tokenizer</span><span class="tok-p">(</span><span class="tok-n">model</span><span class="tok-p">)</span>
+    <span class="tok-k">for</span> <span class="tok-n">text</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;报告A报告&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;告报&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;报告报告报&quot;</span><span class="tok-p">):</span>
+        <span class="tok-n">actual</span> <span class="tok-o">=</span> <span class="tok-n">tok</span><span class="tok-o">.</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">ids</span>
+        <span class="tok-k">assert</span> <span class="tok-n">actual</span> <span class="tok-o">==</span> <span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-n">merge</span><span class="tok-p">)</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">merge</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-n">actual</span><span class="tok-p">)</span>
+</code></pre>
+<p>三条文本分别比较关闭和启用合并的结果，共六次。第一条开启合并后应为 [3, 2, 3]，最后一条为 [3, 3, 0]。这里特意只选词表能覆盖的样本。不同实现对未知字符的处理可以不同，不能由这六次相等推断对任意文本都等价。</p>
+<h2 id="s4">🔴 架构篇 · 把计数放在真正发送请求之前</h2>
+<p>实际 PA 请求可能包含系统指令、工具描述、历史、检索片段、用户问题和消息模板。先按目标模型的真实模板组装，再使用配套分词器或提供方计数接口。片段交界处可能发生合并，单独计数再相加可能偏离最终结果。还要核对服务单独规定的输出上限和其他占用预算的项目。</p>
+<p>假设输入共 3200 个 token，期望输出 1000，共享上限 4096，至少要减少 104 个输入位置。若用户必须得到完整答案，先去除重复资料，再压缩与本题无关的历史，保留权限限制、事实来源和未决事项。重新计数仍放不下就分步处理。实际费用要把输入、输出分别乘以相应单价并换算计价单位，预留并不等于实际消耗。</p>
+<p>更换模型时连同分词器、模板和预算规则一起做版本对照。记录估算与实际用量的差值，偏差异常就恢复上一组配套配置。不要为了省 token 把教学编号直接送给另一套模型。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　为什么 token 编号不能当作词语相似程度？</li>
+<li><strong>L2</strong>　“报告A告报”按本课规则有几个 token，能否预留 4 个输出？</li>
+<li><strong>L3</strong>　找出长度为 5、只含词表字符但不能合并的字符串，并写出测试。</li>
+<li><strong>L4</strong>　同样的正文换模型后突然超出预算，先查哪些因素？</li>
+<li><strong>L5</strong>　保留完整回答与缩短输入冲突时，怎样制定可回退的处理策略？</li>
+</ul>
+<p><a href="tokens-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-n">VOCAB</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;报&quot;</span><span class="tok-p">:</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-s2">&quot;告&quot;</span><span class="tok-p">:</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;报告&quot;</span><span class="tok-p">:</span> <span class="tok-mi">3</span><span class="tok-p">}</span>
+</span></span><span data-line="2"><span><span class="tok-n">PAIR</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;报&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;告&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">encode</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-n">merge</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">ids</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">i</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">while</span> <span class="tok-n">i</span> <span class="tok-o">&lt;</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>        <span class="tok-n">piece</span> <span class="tok-o">=</span> <span class="tok-n">text</span><span class="tok-p">[</span><span class="tok-n">i</span><span class="tok-p">]</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">if</span> <span class="tok-n">merge</span> <span class="tok-ow">and</span> <span class="tok-nb">tuple</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">[</span><span class="tok-n">i</span><span class="tok-p">:</span><span class="tok-n">i</span> <span class="tok-o">+</span> <span class="tok-mi">2</span><span class="tok-p">])</span> <span class="tok-o">==</span> <span class="tok-n">PAIR</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>            <span class="tok-n">piece</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">PAIR</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">if</span> <span class="tok-n">piece</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">VOCAB</span><span class="tok-p">:</span>
+</span></span><span data-line="13"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown token&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">ids</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">VOCAB</span><span class="tok-p">[</span><span class="tok-n">piece</span><span class="tok-p">])</span>
+</span></span><span data-line="15"><span>        <span class="tok-n">i</span> <span class="tok-o">+=</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">piece</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">return</span> <span class="tok-n">ids</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>
+</span></span><span data-line="19"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">budget</span><span class="tok-p">(</span><span class="tok-n">ids</span><span class="tok-p">,</span> <span class="tok-n">window</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">,</span> <span class="tok-n">overhead</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-n">reserve</span><span class="tok-o">=</span><span class="tok-mi">4</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">for</span> <span class="tok-n">number</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">window</span><span class="tok-p">,</span> <span class="tok-n">overhead</span><span class="tok-p">,</span> <span class="tok-n">reserve</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">number</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">number</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;invalid budget&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>    <span class="tok-n">room</span> <span class="tok-o">=</span> <span class="tok-n">window</span> <span class="tok-o">-</span> <span class="tok-n">overhead</span> <span class="tok-o">-</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">ids</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-n">room</span> <span class="tok-o">&lt;</span> <span class="tok-n">reserve</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">return</span> <span class="tok-n">room</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">return</span> <span class="tok-n">room</span><span class="tok-p">,</span> <span class="tok-s2">&quot;fit&quot;</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>
+</span></span><span data-line="29"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>    <span class="tok-n">prompt</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;报告A报告&quot;</span>
+</span></span><span data-line="31"><span>    <span class="tok-k">for</span> <span class="tok-n">flag</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>        <span class="tok-n">tokens</span> <span class="tok-o">=</span> <span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-n">prompt</span><span class="tok-p">,</span> <span class="tok-n">flag</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">tokens</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-p">(</span><span class="tok-n">tokens</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.tokens</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">budget</span><span class="tok-p">,</span> <span class="tok-n">encode</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">TokenTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_baseline</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;报告A报告&quot;</span><span class="tok-p">,</span> <span class="tok-kc">False</span><span class="tok-p">),</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">])</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_merge</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;报告A报告&quot;</span><span class="tok-p">),</span> <span class="tok-p">[</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">])</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;报告报告报&quot;</span><span class="tok-p">),</span> <span class="tok-p">[</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">])</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_order</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;告报&quot;</span><span class="tok-p">),</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">])</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">),</span> <span class="tok-p">[])</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_unknown</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;unknown token&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>            <span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;报告B&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_room</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">budget</span><span class="tok-p">(</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;报告A报告&quot;</span><span class="tok-p">,</span> <span class="tok-kc">False</span><span class="tok-p">)),</span> <span class="tok-p">(</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="23"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">budget</span><span class="tok-p">(</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;报告A报告&quot;</span><span class="tok-p">)),</span> <span class="tok-p">(</span><span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-s2">&quot;fit&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">budget</span><span class="tok-p">([</span><span class="tok-mi">0</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-mi">4</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">4</span><span class="tok-p">,</span> <span class="tok-s2">&quot;fit&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="25"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">budget</span><span class="tok-p">([</span><span class="tok-mi">0</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-mi">9</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;short&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="26"><span>
+</span></span><span data-line="27"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_invalid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="28"><span>        <span class="tok-k">for</span> <span class="tok-n">cost</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-mf">0.5</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="30"><span>                <span class="tok-n">budget</span><span class="tok-p">([],</span> <span class="tok-n">overhead</span><span class="tok-o">=</span><span class="tok-n">cost</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="attention.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

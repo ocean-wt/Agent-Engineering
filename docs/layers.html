@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>09｜容器与虚拟化，停机后还在的文件，为什么换个实例就没了？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 从一间共享打印室开始</a><a href="#s1">🔵 原理篇 · 从读取顺序推断文件归属</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 对照 Docker 的实例生命周期</a><a href="#s4">🔴 架构篇 · 给个人助手设计文件边界</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" aria-current=page>09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a></div></nav></aside>
+    <article><div class="eyebrow">实验 10　/　Container Layers　 ·　 CH.09</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 从一间共享打印室开始</a><a href="#s1">🔵 原理篇 · 从读取顺序推断文件归属</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 对照 Docker 的实例生命周期</a><a href="#s4">🔴 架构篇 · 给个人助手设计文件边界</a><a href="#s5">自测、面试与交付</a></details><h1>09｜容器与虚拟化，停机后还在的文件，为什么换个实例就没了？</h1>
+<blockquote>
+<p>预览工具把报告写成了 pages=20。关闭再启动，原稿还在。第二天平台用同一个镜像创建了一个新容器，打开却是 base。保存到底成功了吗？</p>
+</blockquote>
+<p>建议先读 <a href="process.html">第 00 章</a> 和 <a href="paths.html">第 01 章</a>。本章用 Python 3.10+ 的字典模拟镜像、可写层和一个挂载点，练习画出数据归属。无需 Docker。程序不会启动容器，也不能提供操作系统隔离。</p>
+<h2 id="s0">🟢 基础篇 · 从一间共享打印室开始</h2>
+<p>打印室里有一本只供查阅的样册。每位编辑拿到一张自己的改稿纸，还可以把成稿放进指定档案柜。休息后回到原座位，改稿纸还在。换到新座位，看到的又是样册。唯有再次找到同一只柜子，才能拿回柜子里的文件。</p>
+<p>类比到此为止。容器里的文件看起来可能都在一棵目录树里，读写实际落到哪里取决于挂载和存储配置。进程通常也不会知道哪个文件来自哪张“纸”。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>名词</th>
+<th>最小含义</th>
+<th>换一个容器时怎样判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>进程</td>
+<td>正在运行的程序及其执行状态</td>
+<td>新进程不会自动继承前一进程的内存</td>
+</tr>
+<tr>
+<td>镜像 Image</td>
+<td>创建环境所需的只读文件层和运行配置</td>
+<td>同一份固定镜像提供相同起点</td>
+</tr>
+<tr>
+<td>容器 Container</td>
+<td>按配置创建的运行实例，有独立生命周期</td>
+<td>同镜像可以有多个实例</td>
+</tr>
+<tr>
+<td>可写层</td>
+<td>当前实例对基础文件的新增或修改</td>
+<td>新实例通常看不到旧实例的修改</td>
+</tr>
+<tr>
+<td>挂载 Mount</td>
+<td>在某个位置接入另一处存储</td>
+<td>取决于是否连接同一来源、访问权限和存储寿命</td>
+</tr>
+<tr>
+<td>内核 Kernel</td>
+<td>管理进程、内存、文件和设备的系统核心</td>
+<td>常规 Linux 容器共享所在 Linux 主机的内核</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="part1">为什么容器和虚拟机可以同时出现</h3>
+<p>CPU 执行程序，程序通过系统调用请内核打开文件。普通进程可以共享目录。Linux 容器通常借助命名空间隔开进程号、挂载等视图，用控制组记录和限制资源。虚拟机则给来宾提供虚拟硬件，来宾运行自己的内核。Windows 上的 Linux 容器可能运行在一台 Linux 虚拟机里，两个容器共享的是那台虚拟机的 Linux 内核。</p>
+<pre data-label="文本"><code class="language-text">物理 CPU、内存、磁盘
+  └─ 虚拟化环境
+      ├─ Linux 来宾内核 A → 容器甲的进程、容器乙的进程
+      └─ Linux 来宾内核 B → 另一组进程
+</code></pre>
+<p>画图时把物理设备、内核和进程分成三行。问“是否共享内核”时，先沿每个进程向上找到它实际使用的那一个。</p>
+<h2 id="s1">🔵 原理篇 · 从读取顺序推断文件归属</h2>
+<p>本课只讨论两个名字，工具 tool 和草稿 draft。没有挂载时，先查自己的可写层，没有改动再看镜像。修改只进入自己的层。若给 draft 接入外部存储，草稿的读写都转到那里。工具仍按原来的规则访问。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>动作</th>
+<th>无挂载</th>
+<th>复用同一份初始为空的外部存储</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>首次读 draft</td>
+<td>从镜像读 base</td>
+<td>挂载遮住原位置，读到空</td>
+</tr>
+<tr>
+<td>写入 pages=20</td>
+<td>存到实例自己的层</td>
+<td>存到外部存储</td>
+</tr>
+<tr>
+<td>停止并启动原实例</td>
+<td>pages=20</td>
+<td>pages=20</td>
+</tr>
+<tr>
+<td>另建一个实例</td>
+<td>base</td>
+<td>pages=20</td>
+</tr>
+</tbody>
+</table></div>
+<p>这张表假定类似绑定挂载的遮蔽行为，外部存储开始时没有复制镜像内容。Docker 新建的空卷在某些配置下会从容器目录预填数据，不能一概而论。停止实例、移除实例和删除外部存储也是三个不同动作。</p>
+<section id="lab" data-lab="layers"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>创建</span><span data-node="1"><i>2</i>写入</span><span data-node="2"><i>3</i>重建</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/layers.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_layers.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">initial base
+restart pages=20
+new base
+initial None
+restart pages=20
+new pages=20
+</code></pre>
+<p>先把六行分成上下两组。两次 restart 一样，说明只做重启实验分辨不出存放位置。两次 new 不同，才暴露数据归属。这里的外部字典仅在本次 Python 进程内存活。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–4 行 · 建立一份共用的起点</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">types</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">MappingProxyType</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-n">IMAGE</span> <span class="tok-o">=</span> <span class="tok-n">MappingProxyType</span><span class="tok-p">({</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;base&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;tool&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">})</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　MappingProxyType 提供字典的只读视图。</li>
+<li><strong>4 行</strong>　把两个字符串作为初始内容。通过 IMAGE 直接写入会报错，读者可以在测试中核对。</li>
+</ul>
+<h4>第 7–17 行 · 把创建和启动分开</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="7"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Instance</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-fm">__init__</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">volume</span><span class="tok-o">=</span><span class="tok-kc">None</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">upper</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span> <span class="tok-o">=</span> <span class="tok-n">volume</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span> <span class="tok-o">=</span> <span class="tok-kc">False</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">start</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span> <span class="tok-o">=</span> <span class="tok-kc">True</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">stop</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span> <span class="tok-o">=</span> <span class="tok-kc">False</span>
+</span></span></code></pre>
+<ul>
+<li><strong>7–9 行</strong>　每次创建实例都分配一个新的 upper 字典，不与别的实例共用。</li>
+<li><strong>10–11 行</strong>　volume 保存调用者传入的同一个对象，默认没有挂载。新实例尚未运行。</li>
+<li><strong>13–17 行</strong>　start 和 stop 只改变运行标志。停止没有清空 upper。</li>
+</ul>
+<h4>第 19–24 行 · 读取时先看有没有挂载</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="19"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">read</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>            <span class="tok-k">raise</span> <span class="tok-ne">RuntimeError</span><span class="tok-p">(</span><span class="tok-s2">&quot;stopped&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;draft&quot;</span> <span class="tok-ow">and</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">None</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">return</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">return</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">IMAGE</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>19–21 行</strong>　本练习只允许正在运行的实例通过内部接口读文件。</li>
+<li><strong>22–23 行</strong>　空字典同样表示挂载存在，所以明确与 None 比较。空存储中的 draft 得到 None。</li>
+<li><strong>24 行</strong>　没被挂载覆盖的名字优先取 upper 的值，否则采用镜像里的值。这里表达的是结果优先级。</li>
+</ul>
+<h4>第 26–32 行 · 写入位置决定以后谁能看到</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="26"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">write</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>            <span class="tok-k">raise</span> <span class="tok-ne">RuntimeError</span><span class="tok-p">(</span><span class="tok-s2">&quot;stopped&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;draft&quot;</span> <span class="tok-ow">and</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">None</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">text</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">text</span>
+</span></span></code></pre>
+<ul>
+<li><strong>26–28 行</strong>　停止时拒绝写入。</li>
+<li><strong>29–30 行</strong>　仅当目标是 draft 且存在挂载时，共用的字典才被更新。</li>
+<li><strong>31–32 行</strong>　其他修改留在当前实例。两条写入路径都不修改 IMAGE。</li>
+</ul>
+<h4>第 35–46 行 · 原实例与新实例做对照</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="35"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">for</span> <span class="tok-n">mount</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-p">{}):</span>
+</span></span><span data-line="37"><span>        <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">mount</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>        <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="39"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;initial&quot;</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="40"><span>        <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="41"><span>        <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">stop</span><span class="tok-p">()</span>
+</span></span><span data-line="42"><span>        <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="43"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;restart&quot;</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="44"><span>        <span class="tok-n">second</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">mount</span><span class="tok-p">)</span>
+</span></span><span data-line="45"><span>        <span class="tok-n">second</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="46"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;new&quot;</span><span class="tok-p">,</span> <span class="tok-n">second</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>35–39 行</strong>　依次传入 None 和空字典，创建第一个实例并读初始值。</li>
+<li><strong>40–43 行</strong>　写入后，停止和启动的是同一个对象。读回刚才的草稿。</li>
+<li><strong>44–46 行</strong>　另建第二个对象，只沿用挂载参数。观察旧的私有修改能否被找到。</li>
+</ul>
+<h3 id="project">项目练习 · 同一个挂载，为什么工具版本没变</h3>
+<p>在仓库根目录保存为 <code>compare_layers.py</code>，运行 <code>python -B compare_layers.py</code>。先猜第二个人看到的工具版本。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.layers</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Instance</span>
+
+<span class="tok-n">cabinet</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+<span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">cabinet</span><span class="tok-p">),</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">cabinet</span><span class="tok-p">)</span>
+<span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+<span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+<span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=25&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;tool&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">),</span> <span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;tool&quot;</span><span class="tok-p">))</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">),</span> <span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;tool&quot;</span><span class="tok-p">))</span>
+<span class="tok-k">assert</span> <span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;pages=25&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;tool&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;v1&quot;</span>
+</code></pre>
+<p>两人都能看到 25 页，但只有 a 看见 v2。把 b 的参数改成新的空字典，第一条断言就会失败。两个字典内容起初都为空，也可以是两处不同存储。用 <code>a.volume is b.volume</code> 直接检查是否是同一个对象。</p>
+<h2 id="s3">🟠 进阶篇 · 对照 Docker 的实例生命周期</h2>
+<p>打开 <a href="https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/models/containers.py#L876-L897">Docker Python SDK 第 876–897 行</a>。run 先尝试 create，找不到镜像时会尝试拉取再创建。接着调用 start。后台模式会先返回容器对象，前台路径还要处理日志与等待退出。这里若重新调用 run，走的又是创建路径。只凭镜像名相同无法证明恢复了旧实例。</p>
+<p>运行 <code>python -B -m pdb labs/layers.py</code>，输入 <code>b 46</code>、<code>c</code>、<code>p (first.upper, second.upper, mount)</code>。第一次可看到草稿留在第一个实例里。再输入 <code>c</code> 和同一条打印命令，第二次两个私有层都为空，草稿在 mount。输入 <code>q</code> 退出。</p>
+<p>排查真实任务时先查实例标识是否变化，再核对固定镜像版本、目标路径、挂载来源与访问模式，最后查看应用写入是否完成。挂载后文件不可见有可能只是原位置被遮住，先只读核对记录，避免擅自清空目录。</p>
+<h2 id="s4">🔴 架构篇 · 给个人助手设计文件边界</h2>
+<p>把运行工具与依赖放进可复现的镜像。每次任务分配独立临时区，输入资料尽量只读，正式成果交给有明确保存期限和归属的存储。临时缓存允许随实例回收，已向用户承诺保存的文件要有稳定引用与回执。谁可以访问哪个存储，还要看 <a href="access.html">第 50 章</a> 的权限表。</p>
+<p>假设同一台机器复用 300 MiB 只读层，10 个实例各新增 15 MiB 私有内容。忽略元数据和压缩，约需 300 + 10 × 15 = 450 MiB。若每个实例再保留 50 MiB 产物，总量升至 950 MiB。跨主机时镜像缓存不一定共享，修改大文件也可能带来额外复制。</p>
+<p>需要独立来宾内核时，继续评估 <a href="boot.html">第 51 章</a> 的虚拟机方案。上线新镜像前验证旧产物仍可读。回退镜像并不会自动回退挂载中的数据，格式迁移需要自己的兼容方案。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　镜像、实例和运行中的进程有什么区别？</li>
+<li><strong>L2</strong>　两个容器在同一台 Linux 虚拟机中运行，它们共享哪一个内核？</li>
+<li><strong>L3</strong>　让两个实例分别接入独立空存储，验证写入互不可见。</li>
+<li><strong>L4</strong>　为何重启测试成功，重建后仍可能丢失工作结果？</li>
+<li><strong>L5</strong>　工具、原始资料、临时文件和正式成品各应放在哪里？</li>
+</ul>
+<p><a href="layers-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">types</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">MappingProxyType</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-n">IMAGE</span> <span class="tok-o">=</span> <span class="tok-n">MappingProxyType</span><span class="tok-p">({</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;base&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;tool&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">})</span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span>
+</span></span><span data-line="7"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Instance</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-fm">__init__</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">volume</span><span class="tok-o">=</span><span class="tok-kc">None</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">upper</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span> <span class="tok-o">=</span> <span class="tok-n">volume</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span> <span class="tok-o">=</span> <span class="tok-kc">False</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">start</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span> <span class="tok-o">=</span> <span class="tok-kc">True</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">stop</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span> <span class="tok-o">=</span> <span class="tok-kc">False</span>
+</span></span><span data-line="18"><span>
+</span></span><span data-line="19"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">read</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>            <span class="tok-k">raise</span> <span class="tok-ne">RuntimeError</span><span class="tok-p">(</span><span class="tok-s2">&quot;stopped&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;draft&quot;</span> <span class="tok-ow">and</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">None</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">return</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">return</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">IMAGE</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">))</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">write</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">running</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>            <span class="tok-k">raise</span> <span class="tok-ne">RuntimeError</span><span class="tok-p">(</span><span class="tok-s2">&quot;stopped&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;draft&quot;</span> <span class="tok-ow">and</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">None</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">volume</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">text</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">text</span>
+</span></span><span data-line="33"><span>
+</span></span><span data-line="34"><span>
+</span></span><span data-line="35"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">for</span> <span class="tok-n">mount</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-p">{}):</span>
+</span></span><span data-line="37"><span>        <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">mount</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>        <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="39"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;initial&quot;</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="40"><span>        <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="41"><span>        <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">stop</span><span class="tok-p">()</span>
+</span></span><span data-line="42"><span>        <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="43"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;restart&quot;</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="44"><span>        <span class="tok-n">second</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">mount</span><span class="tok-p">)</span>
+</span></span><span data-line="45"><span>        <span class="tok-n">second</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="46"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;new&quot;</span><span class="tok-p">,</span> <span class="tok-n">second</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.layers</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">IMAGE</span><span class="tok-p">,</span> <span class="tok-n">Instance</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">LayerTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_inactive</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-n">item</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">()</span>
+</span></span><span data-line="8"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">RuntimeError</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>            <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>        <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="11"><span>        <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">stop</span><span class="tok-p">()</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">RuntimeError</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>            <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;x&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_restart</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>        <span class="tok-n">item</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">()</span>
+</span></span><span data-line="17"><span>        <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="18"><span>        <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;new&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">stop</span><span class="tok-p">()</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="21"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;new&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>
+</span></span><span data-line="23"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_separate</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(),</span> <span class="tok-n">Instance</span><span class="tok-p">()</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="26"><span>        <span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;x&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;base&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">IMAGE</span><span class="tok-p">[</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;base&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>
+</span></span><span data-line="31"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_shared</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>        <span class="tok-n">volume</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="33"><span>        <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">volume</span><span class="tok-p">),</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">volume</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>        <span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="35"><span>        <span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="36"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertIsNone</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="37"><span>        <span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;x&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;x&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="39"><span>        <span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;tool&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="40"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;tool&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="41"><span>
+</span></span><span data-line="42"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_distinct_mounts</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="43"><span>        <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">({}),</span> <span class="tok-n">Instance</span><span class="tok-p">({})</span>
+</span></span><span data-line="44"><span>        <span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="45"><span>        <span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="46"><span>        <span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;x&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="47"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertIsNone</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="48"><span>
+</span></span><span data-line="49"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_readonly</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="50"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">TypeError</span><span class="tok-p">):</span>
+</span></span><span data-line="51"><span>            <span class="tok-n">IMAGE</span><span class="tok-p">[</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;x&quot;</span>
+</span></span></code></pre>
+</details><a class="primary" href="tokens.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

@@ -24,6 +24,9 @@ lessons = {
     "http_api": ("06", "HTTP & API", "网络与 API", "同样是连接断开，为什么一次没保存，一次却保存了？"),
     "contracts": ("07", "Data Contract", "数据契约", "工具返回了 20，怎样确认这就是当前任务的页数？"),
     "transactions": ("08", "Transaction", "数据库与事务", "两次写入中间出错，怎样让草稿和回执一起撤回？"),
+    "layers": ("09", "Container Layers", "容器与虚拟化", "原实例重启后还能读到草稿，换个实例为什么就没了？"),
+    "tokens": ("10", "Tokenization", "语言模型与分词", "五个字符能占几个位置，还够留给答案吗？"),
+    "attention": ("11", "Self-Attention", "Transformer 与注意力", "手算两个位置的权重，观察谁能看到未来的信息。"),
     "loop": ("14", "Agent Loop", "任务循环", "读完两份报告，助手才可以提交合计。"),
     "recovery": ("31", "Harness Core", "断点恢复", "在两次写入之间中断，查明草稿是否已保存。"),
     "sandbox": ("47", "Sandbox", "沙箱执行", "给任务独立的工作目录，让卡住的程序按时退出。"),
@@ -36,6 +39,9 @@ lessons = {
     "team": ("17", "Multi-Agent", "多 Agent 编排", "收到两封同意消息，为什么还要等另一名复核者？"),
     "handoff": ("34", "Handoff", "上下文与执行交接", "任务恢复后，怎样找回昨天核准的那版资料？"),
     "access": ("50", "Files & Network", "文件系统和网络", "只要生成预览，助手究竟需要哪些读写和联网权限？"),
+    "history": ("18", "State Replay", "长程状态", "断线三天后，应该继续、重试还是先查账？"),
+    "registry": ("35", "Tool Registry", "工具平台", "工具升级或权限撤回后，旧调用会在哪一步停下？"),
+    "boot": ("51", "MicroVM", "虚拟机与 MicroVM", "来宾内核已经启动，为什么还要等应用就绪？"),
 }
 report = ("loop", "recovery", "sandbox")
 pages = {"project/CURRICULUM.md": "map", "project/RESEARCH.md": "research"}
@@ -78,7 +84,10 @@ def diagram(k):
              "leases": ["领取", "续期", "回写"], "focus": ["定位", "比对", "决策"],
              "http_api": ["请求", "登记", "回执"], "contracts": ["解码", "结构", "归属"],
              "transactions": ["查重", "写入", "提交"], "team": ["分工", "复核", "交稿"],
-             "handoff": ["快照", "取回", "核验"], "access": ["申请", "判断", "执行"]}[k]
+             "handoff": ["快照", "取回", "核验"], "access": ["申请", "判断", "执行"],
+             "layers": ["创建", "写入", "重建"], "tokens": ["切分", "编码", "预算"],
+             "attention": ["打分", "遮罩", "混合"], "history": ["意图", "核对", "决策"],
+             "registry": ["发现", "调用", "校验"], "boot": ["准备", "启动", "探测"]}[k]
     return '<div class="path">' + "".join(
         f'<span data-node="{i}"><i>{i+1}</i>{name}</span>' for i, name in enumerate(names)
     ) + '</div>'
@@ -95,10 +104,12 @@ groups = [
     ("01", "从零开始", "打开终端，读写文件，学会校验数据", ("process", "paths", "records")),
     ("02", "学会协作与并发", "保存版本，管理待办，让独立的等待重叠", ("versions", "backlog", "concurrency")),
     ("03", "让数据可靠地交接", "从收到请求到核对字段，再到事务提交", ("http_api", "contracts", "transactions")),
-    ("04", "做一个报告助手", "核验、保存、预览，串起一个完整程序", report),
-    ("05", "深入三个工程专题", "从依赖、顺序和隔离入手排查故障", ("planning", "events", "contexts")),
-    ("06", "给任务分配执行者", "比较调度顺序，检查回写资格和输入焦点", ("scheduler", "leases", "focus")),
-    ("07", "让多个角色安全协作", "收集意见，找回原版，限制文件与网络权限", ("team", "handoff", "access")),
+    ("04", "认识运行环境与模型", "画文件边界，计算 token 预算，手推注意力", ("layers", "tokens", "attention")),
+    ("05", "做一个报告助手", "核验、保存、预览，串起一个完整程序", report),
+    ("06", "深入三个工程专题", "从依赖、顺序和隔离入手排查故障", ("planning", "events", "contexts")),
+    ("07", "给任务分配执行者", "比较调度顺序，检查回写资格和输入焦点", ("scheduler", "leases", "focus")),
+    ("08", "让多个角色安全协作", "收集意见，找回原版，限制文件与网络权限", ("team", "handoff", "access")),
+    ("09", "判断何时可以继续", "重放历史，校验工具，找到冷启动的关键路径", ("history", "registry", "boot")),
 ]
 catalog = "".join(
     f'<section class="course-group"><div class="titleline"><h2>{number}　{title}</h2>'

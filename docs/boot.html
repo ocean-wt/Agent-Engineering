@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>51｜虚拟机与 MicroVM，虚拟机启动了，为什么还不能接任务？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把一台机器拆成几件事</a><a href="#s1">🔵 原理篇 · 从用户的截止时间倒推关键路径</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 从 Firecracker 区分创建与运行</a><a href="#s4">🔴 架构篇 · 怎样选边界和预算</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" aria-current=page>51　虚拟机与 MicroVM</a></div></nav></aside>
+    <article><div class="eyebrow">实验 27　/　MicroVM　 ·　 CH.51</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 把一台机器拆成几件事</a><a href="#s1">🔵 原理篇 · 从用户的截止时间倒推关键路径</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 从 Firecracker 区分创建与运行</a><a href="#s4">🔴 架构篇 · 怎样选边界和预算</a><a href="#s5">自测、面试与交付</a></details><h1>51｜虚拟机与 MicroVM，虚拟机启动了，为什么还不能接任务？</h1>
+<blockquote>
+<p>用户点下“生成报告”，平台说虚拟机已启动，助手却还打不开预览工具。究竟该从什么时候开始计时，又该在哪一刻停止？</p>
+</blockquote>
+<p>先读 <a href="layers.html">第 09 章</a> 的内核边界与 <a href="planning.html">第 15 章</a> 的依赖关系。用 Python 3.10+ 标准库计算一条冷启动时间线。下文所有毫秒数都是便于手算的假设，实验没有创建虚拟机，也没有测量 Firecracker 性能。</p>
+<h2 id="s0">🟢 基础篇 · 把一台机器拆成几件事</h2>
+<p>租一间办公室，拿到钥匙时电脑可能还没联网，办公软件也没装好。如果用户要的是一份能打开的预览，计时就应该持续到助手能使用工具。真实启动过程还有资源争用和依赖关系，不能靠一张“已经开门”的照片判断。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>在系统里做什么</th>
+<th>能证明什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>宿主机 Host</td>
+<td>提供物理 CPU、内存和设备</td>
+<td>资源从哪里来</td>
+</tr>
+<tr>
+<td>VMM</td>
+<td>虚拟机监控器，管理虚拟硬件与运行生命周期</td>
+<td>已创建运行环境</td>
+</tr>
+<tr>
+<td>vCPU</td>
+<td>来宾看到的虚拟处理器</td>
+<td>可以调度来宾执行指令</td>
+</tr>
+<tr>
+<td>来宾 Guest</td>
+<td>在虚拟硬件上运行自己的内核和应用</td>
+<td>来宾启动进度</td>
+</tr>
+<tr>
+<td>就绪探测 Probe</td>
+<td>检查指定服务能否执行最小操作</td>
+<td>这一项能力此刻是否可用</td>
+</tr>
+</tbody>
+</table></div>
+<p>普通 Linux 容器的进程共同使用所在 Linux 主机的内核。虚拟机里运行独立的来宾内核，通过虚拟硬件与宿主机协作。MicroVM 仍然属于虚拟机。它常通过精简设备模型和启动路径来降低开销。以 Firecracker 为例，用户态 VMM 借助 Linux KVM 提供硬件虚拟化。来宾拥有自己的内核，底层物理资源和宿主软件仍然是共享依赖。</p>
+<h2 id="s1">🔵 原理篇 · 从用户的截止时间倒推关键路径</h2>
+<p>假定排队后，平台可以分别准备磁盘和网络资源。等两者齐备，创建虚拟机、启动来宾、检查工具按顺序完成。这里的磁盘和网络准备指平台在外部安排的资源，不能推断某个 VMM 内部恰好按这张图并行执行。</p>
+<pre data-label="文本"><code class="language-text">                     ┌ 磁盘 80 ms ┐
+排队 30 ms → 获准分配 ┤            ├→ VMM 40 ms → 来宾 60 ms → 探测 20 ms
+                     └ 网络 50 ms ┘
+</code></pre>
+<p>串行需要 30 + 80 + 50 + 40 + 60 + 20 = 280 毫秒。若两项准备互不争资源且能同时开始，汇合点只等较慢的一项，并行总时长为 30 + max(80, 50) + 40 + 60 + 20 = 230 毫秒。两种方案总工作量相同，用户少等了 50 毫秒。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>并行方案的里程碑</th>
+<th>时刻</th>
+<th>还缺什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>网络资源就绪</td>
+<td>80 ms</td>
+<td>磁盘再等 30 ms</td>
+</tr>
+<tr>
+<td>VMM 准备完毕</td>
+<td>150 ms</td>
+<td>来宾与应用</td>
+</tr>
+<tr>
+<td>来宾启动完毕</td>
+<td>210 ms</td>
+<td>最小功能探测</td>
+</tr>
+<tr>
+<td>探测通过</td>
+<td>230 ms</td>
+<td>再核对截止时间与派发资格</td>
+</tr>
+</tbody>
+</table></div>
+<p>若期限从用户提交开始算 250 毫秒，串行晚 30 毫秒，并行剩 20 毫秒。缩短网络时间到 10 毫秒会有帮助吗？磁盘仍需 80 毫秒，汇合时刻没动。决定最早完成时刻的依赖链称为关键路径。</p>
+<section id="lab" data-lab="boot"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>准备</span><span data-node="1"><i>2</i>启动</span><span data-node="2"><i>3</i>探测</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/boot.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_boot.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">(160, 200) (260, 280) late
+(110, 150) (210, 230) assign
+</code></pre>
+<p>每行前两组分别为 VMM 和探测的起止时刻。最后一项表示是否符合本例的时间与健康条件。程序瞬间就能算完这些数字，没有真的等待 280 毫秒。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–11 行 · 把假设写成可改动的输入</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Plan</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">queue</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">30</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">disk</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">80</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">network</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">50</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">vmm</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">40</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">guest</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">60</span>
+</span></span><span data-line="11"><span>    <span class="tok-n">probe</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">20</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　导入数据类。</li>
+<li><strong>4–5 行</strong>　冻结一份参数，避免计算中途修改同一轮假设。</li>
+<li><strong>6–8 行</strong>　排队、磁盘和网络准备是三个独立的时长，单位均为毫秒。</li>
+<li><strong>9–11 行</strong>　后续分别计入 VMM、来宾启动和服务探测。</li>
+</ul>
+<h4>第 14–22 行 · 把持续时间变成开始与结束时刻</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="14"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">timeline</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">parallel</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="15"><span>    <span class="tok-n">spans</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">add</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">start</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-n">cost</span> <span class="tok-o">=</span> <span class="tok-nb">getattr</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">cost</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">cost</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-n">name</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">start</span> <span class="tok-o">+</span> <span class="tok-n">cost</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">return</span> <span class="tok-n">start</span> <span class="tok-o">+</span> <span class="tok-n">cost</span>
+</span></span></code></pre>
+<ul>
+<li><strong>14–15 行</strong>　每次调用新建 spans 字典，用阶段名称查时间区间。</li>
+<li><strong>17–18 行</strong>　内部函数根据名字取得计划中的时长。getattr(plan, &quot;disk&quot;) 相当于 plan.disk。</li>
+<li><strong>19–20 行</strong>　拒绝负数、布尔和小数，统一使用非负整数毫秒。</li>
+<li><strong>21–22 行</strong>　记录区间，返回结束时刻供后续阶段使用。</li>
+</ul>
+<h4>第 24–30 行 · 真正改变依赖的是哪一行</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="24"><span>    <span class="tok-n">admitted</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;queue&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>    <span class="tok-n">disk</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;disk&quot;</span><span class="tok-p">,</span> <span class="tok-n">admitted</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>    <span class="tok-n">net</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;network&quot;</span><span class="tok-p">,</span> <span class="tok-n">admitted</span> <span class="tok-k">if</span> <span class="tok-n">parallel</span> <span class="tok-k">else</span> <span class="tok-n">disk</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>    <span class="tok-n">built</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;vmm&quot;</span><span class="tok-p">,</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-n">disk</span><span class="tok-p">,</span> <span class="tok-n">net</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>    <span class="tok-n">running</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;guest&quot;</span><span class="tok-p">,</span> <span class="tok-n">built</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>    <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">,</span> <span class="tok-n">running</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">return</span> <span class="tok-n">spans</span>
+</span></span></code></pre>
+<ul>
+<li><strong>24–25 行</strong>　从时刻 0 开始排队，获准后准备磁盘。</li>
+<li><strong>26 行</strong>　并行时网络与磁盘同起步，串行时网络等磁盘结束。函数调用本身仍依次执行。</li>
+<li><strong>27 行</strong>　使用较晚的结束时刻作为汇合点，防止只准备好一种资源就启动。</li>
+<li><strong>28–30 行</strong>　串起来宾与探测，最后返回所有阶段的区间。</li>
+</ul>
+<h4>第 33–38 行 · 用两个条件决定派发</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="33"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">admit</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">,</span> <span class="tok-n">deadline</span><span class="tok-p">,</span> <span class="tok-n">healthy</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>    <span class="tok-k">if</span> <span class="tok-n">healthy</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">True</span><span class="tok-p">:</span>
+</span></span><span data-line="35"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;hold&quot;</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">if</span> <span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">]</span> <span class="tok-o">&gt;</span> <span class="tok-n">deadline</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;late&quot;</span>
+</span></span><span data-line="38"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;assign&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>33–35 行</strong>　即使很快，探测没有明确通过也先 hold。健康结论作为独立输入提供。</li>
+<li><strong>36–37 行</strong>　从时刻零算起，检查最终探测是否超过截止时刻。此处允许恰好压线完成。</li>
+<li><strong>38 行</strong>　两项都满足才返回 assign，程序没有真的分配机器。</li>
+</ul>
+<h4>第 41–44 行 · 保持成本不变只改并行关系</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="41"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="42"><span>    <span class="tok-k">for</span> <span class="tok-n">overlap</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="43"><span>        <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(),</span> <span class="tok-n">overlap</span><span class="tok-p">)</span>
+</span></span><span data-line="44"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">[</span><span class="tok-s2">&quot;vmm&quot;</span><span class="tok-p">],</span> <span class="tok-n">trace</span><span class="tok-p">[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">],</span> <span class="tok-n">admit</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-mi">250</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>41–43 行</strong>　固定计划，先串行再并行。</li>
+<li><strong>44 行</strong>　打印两个里程碑和派发结论，两次均假定探测通过。</li>
+</ul>
+<h3 id="project">项目练习 · 把 40 毫秒花在不同地方</h3>
+<p>保存为 <code>critical.py</code>，运行 <code>python -B critical.py</code>。想象你能让一项准备工作缩短 40 毫秒，两种选择分别能给用户省多少？</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.boot</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Plan</span><span class="tok-p">,</span> <span class="tok-n">timeline</span><span class="tok-p">,</span> <span class="tok-n">admit</span>
+
+<span class="tok-k">for</span> <span class="tok-n">plan</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(),</span> <span class="tok-n">Plan</span><span class="tok-p">(</span><span class="tok-n">network</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">),</span> <span class="tok-n">Plan</span><span class="tok-p">(</span><span class="tok-n">disk</span><span class="tok-o">=</span><span class="tok-mi">40</span><span class="tok-p">)):</span>
+    <span class="tok-n">spans</span> <span class="tok-o">=</span> <span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-n">admit</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">,</span> <span class="tok-mi">220</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">))</span>
+    <span class="tok-k">assert</span> <span class="tok-n">admit</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">,</span> <span class="tok-mi">250</span><span class="tok-p">,</span> <span class="tok-kc">False</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;hold&quot;</span>
+</code></pre>
+<p>预期为 230 late、230 late、200 assign。磁盘从 80 降到 40 后，网络的 50 成了瓶颈，所以最终只节省 30 毫秒。再把磁盘降到 20，检查是否还会更快。最后一个断言验证任何一次探测失败都不能因为速度快而放行。</p>
+<h2 id="s3">🟠 进阶篇 · 从 Firecracker 区分创建与运行</h2>
+<p>先看 <a href="https://github.com/firecracker-microvm/firecracker/blob/15e7490687368f20b572fe045fe377df3df54f32/src/vmm/src/builder.rs#L199-L241">Firecracker v1.12.0 构建入口第 199–241 行</a>。程序取得启动配置、分配来宾内存、创建 VMM 和 vCPU，注册内存区域并加载内核。再看 <a href="https://github.com/firecracker-microvm/firecracker/blob/15e7490687368f20b572fe045fe377df3df54f32/src/vmm/src/builder.rs#L318-L328">第 318–328 行</a>，vCPU 线程初始处于暂停状态。最后到 <a href="https://github.com/firecracker-microvm/firecracker/blob/15e7490687368f20b572fe045fe377df3df54f32/src/vmm/src/builder.rs#L353-L366">第 353–366 行</a>，构建函数返回之后才调用 resume_vm。这里仍没有报告助手的业务就绪证据。</p>
+<p>在终端执行 <code>python -B -m pdb labs/boot.py</code>，输入 <code>b 27</code>、<code>c</code>、<code>p (disk, net)</code>。串行结束时刻是 (110, 160)。输入 <code>c</code> 后再打印，得到 (110, 80)。执行 <code>n</code> 和 <code>p spans[&quot;vmm&quot;]</code>，核对第二轮为何从 110 开始。用 <code>q</code> 退出。</p>
+<p>如果日志显示 VMM 几十毫秒就绪、用户却等了数秒，按同一任务编号串起排队、资源准备、来宾启动和应用探测，统一起点。不要把两个重叠阶段的耗时直接相加，也不要用不同机器未对齐的本地时钟直接相减。</p>
+<h2 id="s4">🔴 架构篇 · 怎样选边界和预算</h2>
+<p>可信、短时、依赖简单的作业可以评估容器。需要独立来宾内核、设备需求简单且调度频繁时可评估 MicroVM。需要完整操作系统、特定设备或桌面接管时，先检查通用虚拟机的兼容性。选择依据还包括运行时维护、更新周期、隔离验证和故障恢复成本。</p>
+<p>假设为每个实例预留 256 MiB 来宾内存，加 32 MiB 管理开销，40 个同时驻留约需 11,520 MiB，即 11.25 GiB。未计宿主系统、缓存和峰值。预热能减少等待，却要为闲置容量付费，还要验证交接前是否已清理旧资料。</p>
+<p>上线时分别测量从用户提交到最小任务成功的延迟、超时率和探测失败率。若新版探测误放行，停止新派发并恢复旧探测，已启动的实例按任务状态核对后再回收。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　为什么来宾内核已经启动仍不能说明预览工具可用？</li>
+<li><strong>L2</strong>　网络准备改成 110 毫秒，其余不变，并行总耗时多少？</li>
+<li><strong>L3</strong>　把截止时间从 230 改为 229，验证边界。</li>
+<li><strong>L4</strong>　磁盘优化了 60 毫秒，为什么用户只少等 30 毫秒？</li>
+<li><strong>L5</strong>　选择容器或 MicroVM 时，需要哪些实测资料才能做决定？</li>
+</ul>
+<p><a href="boot-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Plan</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">queue</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">30</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">disk</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">80</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">network</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">50</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">vmm</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">40</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">guest</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">60</span>
+</span></span><span data-line="11"><span>    <span class="tok-n">probe</span><span class="tok-p">:</span> <span class="tok-nb">int</span> <span class="tok-o">=</span> <span class="tok-mi">20</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>
+</span></span><span data-line="14"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">timeline</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">parallel</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="15"><span>    <span class="tok-n">spans</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">add</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">start</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-n">cost</span> <span class="tok-o">=</span> <span class="tok-nb">getattr</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">cost</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">cost</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-n">name</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-n">start</span><span class="tok-p">,</span> <span class="tok-n">start</span> <span class="tok-o">+</span> <span class="tok-n">cost</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">return</span> <span class="tok-n">start</span> <span class="tok-o">+</span> <span class="tok-n">cost</span>
+</span></span><span data-line="23"><span>
+</span></span><span data-line="24"><span>    <span class="tok-n">admitted</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;queue&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>    <span class="tok-n">disk</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;disk&quot;</span><span class="tok-p">,</span> <span class="tok-n">admitted</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>    <span class="tok-n">net</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;network&quot;</span><span class="tok-p">,</span> <span class="tok-n">admitted</span> <span class="tok-k">if</span> <span class="tok-n">parallel</span> <span class="tok-k">else</span> <span class="tok-n">disk</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>    <span class="tok-n">built</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;vmm&quot;</span><span class="tok-p">,</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-n">disk</span><span class="tok-p">,</span> <span class="tok-n">net</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>    <span class="tok-n">running</span> <span class="tok-o">=</span> <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;guest&quot;</span><span class="tok-p">,</span> <span class="tok-n">built</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>    <span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">,</span> <span class="tok-n">running</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">return</span> <span class="tok-n">spans</span>
+</span></span><span data-line="31"><span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">admit</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">,</span> <span class="tok-n">deadline</span><span class="tok-p">,</span> <span class="tok-n">healthy</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>    <span class="tok-k">if</span> <span class="tok-n">healthy</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">True</span><span class="tok-p">:</span>
+</span></span><span data-line="35"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;hold&quot;</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">if</span> <span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">]</span> <span class="tok-o">&gt;</span> <span class="tok-n">deadline</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;late&quot;</span>
+</span></span><span data-line="38"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;assign&quot;</span>
+</span></span><span data-line="39"><span>
+</span></span><span data-line="40"><span>
+</span></span><span data-line="41"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="42"><span>    <span class="tok-k">for</span> <span class="tok-n">overlap</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="43"><span>        <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(),</span> <span class="tok-n">overlap</span><span class="tok-p">)</span>
+</span></span><span data-line="44"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">[</span><span class="tok-s2">&quot;vmm&quot;</span><span class="tok-p">],</span> <span class="tok-n">trace</span><span class="tok-p">[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">],</span> <span class="tok-n">admit</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-mi">250</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.boot</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Plan</span><span class="tok-p">,</span> <span class="tok-n">timeline</span><span class="tok-p">,</span> <span class="tok-n">admit</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">BootTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_serial</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-n">spans</span> <span class="tok-o">=</span> <span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(),</span> <span class="tok-kc">False</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-s2">&quot;network&quot;</span><span class="tok-p">],</span> <span class="tok-p">(</span><span class="tok-mi">110</span><span class="tok-p">,</span> <span class="tok-mi">160</span><span class="tok-p">))</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">],</span> <span class="tok-p">(</span><span class="tok-mi">260</span><span class="tok-p">,</span> <span class="tok-mi">280</span><span class="tok-p">))</span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_parallel</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">spans</span> <span class="tok-o">=</span> <span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">())</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-s2">&quot;network&quot;</span><span class="tok-p">],</span> <span class="tok-p">(</span><span class="tok-mi">30</span><span class="tok-p">,</span> <span class="tok-mi">80</span><span class="tok-p">))</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-s2">&quot;vmm&quot;</span><span class="tok-p">],</span> <span class="tok-p">(</span><span class="tok-mi">110</span><span class="tok-p">,</span> <span class="tok-mi">150</span><span class="tok-p">))</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">spans</span><span class="tok-p">[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">],</span> <span class="tok-p">(</span><span class="tok-mi">210</span><span class="tok-p">,</span> <span class="tok-mi">230</span><span class="tok-p">))</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_bottleneck</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(</span><span class="tok-n">network</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">))[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-mi">230</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(</span><span class="tok-n">disk</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">))[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-mi">200</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(</span><span class="tok-n">network</span><span class="tok-o">=</span><span class="tok-mi">110</span><span class="tok-p">))[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-mi">260</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>
+</span></span><span data-line="22"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_health</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">())</span>
+</span></span><span data-line="24"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">admit</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-mi">230</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">),</span> <span class="tok-s2">&quot;assign&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">admit</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-mi">229</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">),</span> <span class="tok-s2">&quot;late&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">admit</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">,</span> <span class="tok-mi">250</span><span class="tok-p">,</span> <span class="tok-kc">False</span><span class="tok-p">),</span> <span class="tok-s2">&quot;hold&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_invalid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">for</span> <span class="tok-n">value</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-mf">2.5</span><span class="tok-p">):</span>
+</span></span><span data-line="30"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;guest&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>                <span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(</span><span class="tok-n">guest</span><span class="tok-o">=</span><span class="tok-n">value</span><span class="tok-p">))</span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_queue</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">timeline</span><span class="tok-p">(</span><span class="tok-n">Plan</span><span class="tok-p">(</span><span class="tok-n">queue</span><span class="tok-o">=</span><span class="tok-mi">0</span><span class="tok-p">))[</span><span class="tok-s2">&quot;probe&quot;</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-mi">200</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="map.html">课程总览 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

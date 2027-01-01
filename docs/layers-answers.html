@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 09 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1 · 解释</a><a href="#s1">L2 · 推导</a><a href="#s2">L3 · 动手</a><a href="#s3">L4 · 排错</a><a href="#s4">L5 · 设计</a><a href="#s5">独立核对程序</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" aria-current=page>09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a></div></nav></aside>
+    <article><h1>第 09 章参考答案</h1>
+<h2 id="s0">L1 · 解释</h2>
+<p>镜像提供起点，实例持有配置与私有修改，进程是实例里实际执行的程序。停止后可以保留实例的可写层。</p>
+<h2 id="s1">L2 · 推导</h2>
+<p>共享这台虚拟机中的 Linux 来宾内核。另一台虚拟机可以使用另一个来宾内核，底层仍可能共享物理设备。</p>
+<h2 id="s2">L3 · 动手</h2>
+<p>下方程序分别传入两个新字典，然后再用同一个字典创建第三个实例做对照。</p>
+<h2 id="s3">L4 · 排错</h2>
+<p>重启可能沿用原可写层，重建只使用镜像和显式接入的存储。先查实例标识及挂载来源。</p>
+<h2 id="s4">L5 · 设计</h2>
+<p>工具放固定镜像，原件用只读输入，临时内容放任务私有区，正式成品写入可核对回执的持久存储。回收时先验证成品可找回。</p>
+<h2 id="s5">独立核对程序</h2>
+<p>把下面的代码保存为仓库根目录的 <code>check_layers.py</code>，执行 <code>python -B check_layers.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.layers</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">IMAGE</span><span class="tok-p">,</span> <span class="tok-n">Instance</span>
+
+<span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">right</span> <span class="tok-o">=</span> <span class="tok-p">{},</span> <span class="tok-p">{}</span>
+<span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">left</span><span class="tok-p">),</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">right</span><span class="tok-p">)</span>
+<span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+<span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+<span class="tok-n">a</span><span class="tok-o">.</span><span class="tok-n">write</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;kept&quot;</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">b</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span>
+<span class="tok-n">c</span> <span class="tok-o">=</span> <span class="tok-n">Instance</span><span class="tok-p">(</span><span class="tok-n">left</span><span class="tok-p">)</span>
+<span class="tok-n">c</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+<span class="tok-k">assert</span> <span class="tok-n">c</span><span class="tok-o">.</span><span class="tok-n">read</span><span class="tok-p">(</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;kept&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-n">IMAGE</span><span class="tok-p">[</span><span class="tok-s2">&quot;draft&quot;</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;base&quot;</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;separate and shared&quot;</span><span class="tok-p">)</span>
+</code></pre>
+<p>若 b 也能读到 kept，检查是否把同一个字典同时传给了两个实例。</p>
+<p><a href="layers.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

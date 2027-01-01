@@ -1,10 +1,10 @@
 branch: feat/pa-platform
 directory: PA-System-Architecture
-chapters: ["31", "32", "33", "34"]
+chapters: ["31", "32", "33", "34", "35"]
 accepted_sample: "31"
-latest_lesson: "34"
-commit: "d825cf7"
-component: labs/handoff.py
-tests: tests/test_handoff.py
-component_tests_passed: 5
-next_candidate: "35"
+latest_lesson: "35"
+commit: "39f52bc"
+component: labs/registry.py
+tests: tests/test_registry.py
+component_tests_passed: 6
+next_candidate: "36"

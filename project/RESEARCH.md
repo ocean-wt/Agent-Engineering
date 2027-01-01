@@ -66,3 +66,16 @@
 | 17 | [AutoGen 的轮转管理器](https://github.com/microsoft/autogen/blob/8390985108cb1e3881f5f7297765758d8ad2540c/python/packages/autogen-agentchat/src/autogen_agentchat/teams/_group_chat/_round_robin_group_chat.py#L58-L82) 保存下一位发言人的下标。业务复核还要检查说话者、版本和分歧 | 固定函数模拟角色，仅生成提交意图，不调用模型 |
 | 34 | [LangGraph 的 SQLite 检查点查询](https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L245-L263) 区分指定 ID 与获取最新记录 | 用 JSON 和字典重建输入引用、比对工具回执，未启动 LangGraph 服务 |
 | 50 | [Docker SDK 的 Mount](https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/types/services.py#L254-L275) 分别声明来源、目标、类型和只读属性 | 临时文件真实读写，受信函数判断动作。没有部署挂载、容器或真实网络出口规则 |
+
+## Phase 5 第四批 · 模型计算与任务恢复
+
+在 GitHub 检索 Docker SDK、Hugging Face Tokenizers、PyTorch、Temporal、MCP Python SDK 和 Firecracker。分词与注意力可以用很小的本地输入逐项核对。运行环境和编排框架涉及额外服务或特定宿主机，选取对应源码讲解边界，用独立实验验证可复算的部分。
+
+| 章节 | 固定源码与选择理由 | 本机验证 |
+| --- | --- | --- |
+| 09 | [Docker SDK 的 run](https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/models/containers.py#L876-L897) 把创建、拉取和启动拆开，便于理解为什么重建会换掉私有层 | 字典模拟可写层与挂载遮蔽，未启动容器 |
+| 10 | [Tokenizers 0.21.4 的 BPE 合并](https://github.com/huggingface/tokenizers/blob/e892882fd4608b468dcf9dc33ea95283882b8e6d/tokenizers/src/models/bpe/word.rs#L162-L210) 暴露候选位置、次序和失效判断 | 用 tokenizers 0.21.4 在本地构造四项词表，核对三条输入各两种切分的编号 |
+| 11 | [PyTorch 2.6.0 的 SDPA 等价实现](https://github.com/pytorch/pytorch/blob/1eba9b3aa3c43f86f4a2c807ac8e12c4a7767340/torch/nn/functional.py#L5732-L5757) 能逐行对照缩放、遮罩与加权 | 用 PyTorch 2.6.0 CPU 双精度比较两种遮罩结果，未训练或加载语言模型 |
+| 18 | [Temporal Python SDK 的重放入口](https://github.com/temporalio/sdk-python/blob/0d5b2307c06bba97aa0ddb9e1a42950ceca00062/temporalio/worker/_replayer.py#L126-L152) 区分历史输入、重放结果和失败处理 | JSON 日志重放，模拟外部查账结论，未启动 Temporal 服务 |
+| 35 | [MCP Python SDK 1.12.4 的 ToolManager](https://github.com/modelcontextprotocol/python-sdk/blob/ef4e167c1a677d7a6064383bf21b675e0e3d6417/src/mcp/server/fastmcp/tools/tool_manager.py#L37-L83) 展示注册、重名处理、发现和调用链 | 本地双版本工具目录，核对拒绝条件与实际调用次数，未进行 MCP 协议互通测试 |
+| 51 | [Firecracker 1.12.0 的启动入口](https://github.com/firecracker-microvm/firecracker/blob/15e7490687368f20b572fe045fe377df3df54f32/src/vmm/src/builder.rs#L353-L366) 分开构建与恢复 vCPU，应用就绪还需单独探测 | 用假设时长计算依赖图，不代表 Firecracker 性能实测 |

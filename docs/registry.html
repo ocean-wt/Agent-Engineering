@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>35｜工具平台，能看见一个工具，就一定可以调用吗？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 从办事窗口认识工具目录</a><a href="#s1">🔵 原理篇 · 调用前后各有一道检查</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 读 MCP Python SDK 的工具管理器</a><a href="#s4">🔴 架构篇 · 怎样安全地切换两个版本</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" aria-current=page>35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a></div></nav></aside>
+    <article><div class="eyebrow">实验 26　/　Tool Registry　 ·　 CH.35</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 从办事窗口认识工具目录</a><a href="#s1">🔵 原理篇 · 调用前后各有一道检查</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 读 MCP Python SDK 的工具管理器</a><a href="#s4">🔴 架构篇 · 怎样安全地切换两个版本</a><a href="#s5">自测、面试与交付</a></details><h1>35｜工具平台，能看见一个工具，就一定可以调用吗？</h1>
+<blockquote>
+<p>助手昨天学会了用 file 查询报告页数。今天工具升级，必须传 document。更麻烦的是，用户可能在工具列表出现之后又收回读取许可。哪一步应该停下？</p>
+</blockquote>
+<p>先读 <a href="contracts.html">第 07 章</a> 和 <a href="handoff.html">第 34 章</a>。用 Python 3.10+ 标准库做一个本地双版本工具目录。你会把“有没有执行查询”和“这个结果能不能交给下一步”分开验证。</p>
+<h2 id="s0">🟢 基础篇 · 从办事窗口认识工具目录</h2>
+<p>办事大厅的目录告诉你到哪个窗口领表。窗口可能换表格，工作人员还要重新核验证件。领到的证明也会过期。应用里的工具同样需要明确名称、参数、当前权限和返回值的适用范围。目录只能帮你找到窗口。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>名词</th>
+<th>程序中的职责</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工具 Tool</td>
+<td>通过明确接口完成一个动作</td>
+<td>读取指定文档的页数</td>
+</tr>
+<tr>
+<td>注册 Register</td>
+<td>由平台把接口定义放入目录</td>
+<td>pages_v1 使用 file</td>
+</tr>
+<tr>
+<td>发现 Discover</td>
+<td>向当前任务列出适用工具</td>
+<td>只向有 read 范围的任务展示</td>
+</tr>
+<tr>
+<td>参数模式 Schema</td>
+<td>规定调用所需字段及类型</td>
+<td>pages_v2 只接受 document 字符串</td>
+</tr>
+<tr>
+<td>适配器 Adapter</td>
+<td>将不同版本的参数翻译成内部操作</td>
+<td>从两版请求中都取出文档编号 A</td>
+</tr>
+<tr>
+<td>MCP</td>
+<td>让客户端与服务端按共同协议交换能力和调用结果</td>
+<td>工具列表与工具调用是独立交互</td>
+</tr>
+</tbody>
+</table></div>
+<p>本课只实现本地规则。完整 MCP 还会交换能力、传递结构化描述、处理协议消息和错误。这里用后缀区分工具版本是本项目的选择。协议版本与业务工具版本可以独立变化。</p>
+<h2 id="s1">🔵 原理篇 · 调用前后各有一道检查</h2>
+<p>两个版本都查询同一份材料。只改字段名对人看起来很小，对只认识旧字段的程序却是破坏性变更。允许一个版本同时猜测两种字段，会遇到 file=A 与 document=B 同时出现的歧义。我们给两种形状分别命名，先按名字选契约，再严格核对字段。</p>
+<pre data-label="文本"><code class="language-text">注册 → 按当前授权列出名称 → 模型提出工具名与参数
+调用 → 查版本 → 复核权限 → 校验字段 → 读取资料
+返回 → 核对文档编号 → 校验页数和截止时间 → 交给下游
+</code></pre>
+<p>设一次请求的模拟核验时刻为 t，结果有效期截止到 u。约定 t &lt; u 才可用。t=7、u=8 时还有 1 个时间单位，t=8 已过期。若时钟单位不统一，这个比较完全失去意义。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>故障</th>
+<th>应在哪儿拒绝</th>
+<th>底层读取次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>已发现却已撤权</td>
+<td>调用时复核</td>
+<td>0</td>
+</tr>
+<tr>
+<td>v2 带了 v1 的参数</td>
+<td>输入检查</td>
+<td>0</td>
+</tr>
+<tr>
+<td>请求 A 却收到 B</td>
+<td>返回核验</td>
+<td>1</td>
+</tr>
+<tr>
+<td>A 的页数过期</td>
+<td>返回核验</td>
+<td>1</td>
+</tr>
+</tbody>
+</table></div>
+<p>这张表说明只统计“失败了几次”不够。必须知道是否已经调用工具，才能判断成本和后续处理。</p>
+<section id="lab" data-lab="registry"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>发现</span><span data-node="1"><i>2</i>调用</span><span data-node="2"><i>3</i>校验</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/registry.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_registry.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">[&#x27;pages_v1&#x27;, &#x27;pages_v2&#x27;]
+schema
+20
+</code></pre>
+<p>程序先列出两个可用工具，然后固定调用 v2。第一次沿用了 file，被参数校验拦下。第二次改用 document，同一份资料返回 20。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–7 行 · 描述最小契约</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Spec</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">field</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">scope</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　引入数据类，避免把字段名和权限混成一个字符串。</li>
+<li><strong>4–7 行</strong>　冻结后的 Spec 保存参数名 field 和权限 scope。这个极小的描述只适用于本课的单字段查询。</li>
+</ul>
+<h4>第 10–17 行 · 注册并按权限发现</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="10"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">register</span><span class="tok-p">(</span><span class="tok-n">table</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">spec</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">if</span> <span class="tok-n">name</span> <span class="tok-ow">in</span> <span class="tok-n">table</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;duplicate&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-n">table</span><span class="tok-p">[</span><span class="tok-n">name</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">spec</span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">discover</span><span class="tok-p">(</span><span class="tok-n">table</span><span class="tok-p">,</span> <span class="tok-n">grants</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>    <span class="tok-k">return</span> <span class="tok-nb">sorted</span><span class="tok-p">(</span><span class="tok-n">name</span> <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">spec</span> <span class="tok-ow">in</span> <span class="tok-n">table</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">()</span> <span class="tok-k">if</span> <span class="tok-n">spec</span><span class="tok-o">.</span><span class="tok-n">scope</span> <span class="tok-ow">in</span> <span class="tok-n">grants</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>10–13 行</strong>　工具名是表中的唯一键，重复注册立即报错，原来的接口保留。</li>
+<li><strong>16–17 行</strong>　遍历名称与定义。只挑出当前具备权限的项，排序让每次展示顺序稳定。</li>
+</ul>
+<h4>第 20–30 行 · 真正调用前重做判断</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="20"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">call</span><span class="tok-p">(</span><span class="tok-n">table</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-p">,</span> <span class="tok-n">grants</span><span class="tok-p">,</span> <span class="tok-n">fetch</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>    <span class="tok-k">if</span> <span class="tok-n">name</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">table</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown tool&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>    <span class="tok-n">spec</span> <span class="tok-o">=</span> <span class="tok-n">table</span><span class="tok-p">[</span><span class="tok-n">name</span><span class="tok-p">]</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-n">spec</span><span class="tok-o">.</span><span class="tok-n">scope</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">grants</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">raise</span> <span class="tok-ne">PermissionError</span><span class="tok-p">(</span><span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">args</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span> <span class="tok-ow">or</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">args</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-n">spec</span><span class="tok-o">.</span><span class="tok-n">field</span><span class="tok-p">}:</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;schema&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>    <span class="tok-n">key</span> <span class="tok-o">=</span> <span class="tok-n">args</span><span class="tok-p">[</span><span class="tok-n">spec</span><span class="tok-o">.</span><span class="tok-n">field</span><span class="tok-p">]</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">str</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">key</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">():</span>
+</span></span><span data-line="30"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>20 行</strong>　table 和 grants 由平台提供，name 和 args 是待核对的提议。fetch 是可替换的查询函数，now 是模拟核验时间。</li>
+<li><strong>21–23 行</strong>　先查指定名称，未知版本不能猜一个近似工具代替。</li>
+<li><strong>24–25 行</strong>　以调用时提供的当前权限为准，过期列表不能当许可。</li>
+<li><strong>26–27 行</strong>　要求字典的键集合恰好等于唯一必填字段，少填或多填都会失败。</li>
+<li><strong>28–30 行</strong>　从版本规定的字段取出统一编号，拒绝空白和非字符串。</li>
+</ul>
+<h4>第 31–39 行 · 确认返回值属于这次请求</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="31"><span>    <span class="tok-n">reply</span> <span class="tok-o">=</span> <span class="tok-n">fetch</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">reply</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span> <span class="tok-ow">or</span> <span class="tok-n">reply</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;id&quot;</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">key</span><span class="tok-p">:</span>
+</span></span><span data-line="33"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;source&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>    <span class="tok-n">pages</span><span class="tok-p">,</span> <span class="tok-n">until</span> <span class="tok-o">=</span> <span class="tok-n">reply</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">),</span> <span class="tok-n">reply</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;until&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">pages</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="37"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">until</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">now</span> <span class="tok-o">&gt;=</span> <span class="tok-n">until</span><span class="tok-p">:</span>
+</span></span><span data-line="38"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;expired&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="39"><span>    <span class="tok-k">return</span> <span class="tok-n">pages</span>
+</span></span></code></pre>
+<ul>
+<li><strong>31 行</strong>　这一行才真正调用传入的查询函数。</li>
+<li><strong>32–33 行</strong>　先确认返回的是字典，且响应编号与请求相同。编号相等只是一项一致性检查。</li>
+<li><strong>34–36 行</strong>　读取页数和有效期，布尔值、缺失值、非正整数页数都不可用。</li>
+<li><strong>37–39 行</strong>　截止时间必须是整数，恰好到期也要拒绝。只把核验后的页数交给调用者。</li>
+</ul>
+<h4>第 42–55 行 · 让两个版本并存</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="42"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="43"><span>    <span class="tok-n">tools</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="44"><span>    <span class="tok-n">register</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v1&quot;</span><span class="tok-p">,</span> <span class="tok-n">Spec</span><span class="tok-p">(</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="45"><span>    <span class="tok-n">register</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-n">Spec</span><span class="tok-p">(</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="46"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">discover</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">}))</span>
+</span></span><span data-line="47"><span>
+</span></span><span data-line="48"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">lookup</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">):</span>
+</span></span><span data-line="49"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;id&quot;</span><span class="tok-p">:</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">:</span> <span class="tok-mi">20</span><span class="tok-p">,</span> <span class="tok-s2">&quot;until&quot;</span><span class="tok-p">:</span> <span class="tok-mi">8</span><span class="tok-p">}</span>
+</span></span><span data-line="50"><span>
+</span></span><span data-line="51"><span>    <span class="tok-k">for</span> <span class="tok-n">field</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;document&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="52"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="53"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-n">field</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">},</span> <span class="tok-n">lookup</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">))</span>
+</span></span><span data-line="54"><span>        <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+</span></span><span data-line="55"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">error</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>42–46 行</strong>　在同一目录注册两项工具，使用相同读取范围但指定不同字段。</li>
+<li><strong>48–49 行</strong>　用本地函数返回带编号和截止时间的虚构数据。</li>
+<li><strong>51–53 行</strong>　只改变字典键名，保持文档、版本、权限和时间不变。</li>
+<li><strong>54–55 行</strong>　打印预期的契约错误，让第二轮继续。权限错误需单独处理。</li>
+</ul>
+<h3 id="project">项目练习 · 记录底层查询到底执行了几次</h3>
+<p>保存为 <code>inspect_tool.py</code>，在根目录执行 <code>python -B inspect_tool.py</code>。预测两个错误中哪一次已经付出了查询成本。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.registry</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Spec</span><span class="tok-p">,</span> <span class="tok-n">register</span><span class="tok-p">,</span> <span class="tok-n">call</span>
+
+<span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-n">calls</span> <span class="tok-o">=</span> <span class="tok-p">{},</span> <span class="tok-p">[]</span>
+<span class="tok-n">register</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-n">Spec</span><span class="tok-p">(</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">))</span>
+
+<span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">fetch</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">):</span>
+    <span class="tok-n">calls</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span>
+    <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;id&quot;</span><span class="tok-p">:</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">:</span> <span class="tok-mi">25</span><span class="tok-p">,</span> <span class="tok-s2">&quot;until&quot;</span><span class="tok-p">:</span> <span class="tok-mi">8</span><span class="tok-p">}</span>
+
+<span class="tok-k">for</span> <span class="tok-n">field</span><span class="tok-p">,</span> <span class="tok-n">now</span> <span class="tok-ow">in</span> <span class="tok-p">((</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">)):</span>
+    <span class="tok-k">try</span><span class="tok-p">:</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-n">field</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">},</span> <span class="tok-n">fetch</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">))</span>
+    <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">error</span><span class="tok-p">,</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">calls</span><span class="tok-p">))</span>
+<span class="tok-k">assert</span> <span class="tok-n">calls</span> <span class="tok-o">==</span> <span class="tok-p">[</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">]</span>
+</code></pre>
+<p>输出为 schema 0、expired 1、25。把最后一轮的时刻改成 8，读取总数仍为两次，但两份结果都不能进入报告。针对过期数据，重复读取同一条旧缓存没有意义，需要找到能提供新鲜数据的来源。</p>
+<h2 id="s3">🟠 进阶篇 · 读 MCP Python SDK 的工具管理器</h2>
+<p>阅读 <a href="https://github.com/modelcontextprotocol/python-sdk/blob/ef4e167c1a677d7a6064383bf21b675e0e3d6417/src/mcp/server/fastmcp/tools/tool_manager.py#L37-L83">FastMCP ToolManager 第 37–83 行</a>。get_tool 按名称取定义，list_tools 返回注册项。add_tool 从函数构造描述，发现同名项时可记录警告并返回已有对象。call_tool 根据名字查找，再交给 tool.run。仅凭这里的列表逻辑不能推断应用已经按租户和资源完成授权。</p>
+<p>这个实现和练习对重名的选择不同。练习直接报错，让升级误用同名时立即暴露。集成实际 SDK 时应检查注册结果，避免以为新版已覆盖旧定义。调试可用 <code>python -B -m pdb labs/registry.py</code>，输入 <code>b 31</code>、<code>c</code>、<code>p (name, args, key)</code>。先看到 schema，第一次停下时已经是 document=A。用 <code>q</code> 退出。</p>
+<p>排错顺序是先看实际发现的版本，再看请求字段名、调用时的授权决定、适配器调用次数和结果有效期。不要把完整用户材料或凭据写入错误信息。</p>
+<h2 id="s4">🔴 架构篇 · 怎样安全地切换两个版本</h2>
+<p>工具平台负责接入与契约，运行框架负责调度和记录，授权服务提供当前资源范围。实际部署时查询函数应由受信注册记录绑定，不能让模型指定代码。还要核对用户有权访问哪一份文档。实验里的 read 只是一个演示范围，固定 now 也忽略了网络耗时。真实系统应在收到结果后重新取可信时刻，必要时在使用前再次核对。</p>
+<p>假设每分钟有 1000 次提议，8% 仍使用旧字段。若直接移除旧版，每分钟约有 80 次需要重新处理。可以先并行注册两版，按调用方统计旧版占比，逐步迁移。若发生不兼容，恢复旧版发现配置并让客户端刷新目录，继续拒绝错误字段。调用具有外部效果的工具时，未知结果要按 <a href="history.html">第 18 章</a> 先核对，不能换个版本直接再做一次。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　注册、发现和调用分别由谁决定？</li>
+<li><strong>L2</strong>　截止时刻为 8，核验时刻 7、8、9 各有什么结果？</li>
+<li><strong>L3</strong>　让 v1 和 v2 使用同一个查询函数，证明输入转换一致。</li>
+<li><strong>L4</strong>　发现时有 read，调用时已撤销，怎样证明读取没有发生？</li>
+<li><strong>L5</strong>　字段从 file 改为 document，如何让旧客户端继续工作并收集下线证据？</li>
+</ul>
+<p><a href="registry-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Spec</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">field</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">scope</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">register</span><span class="tok-p">(</span><span class="tok-n">table</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">spec</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">if</span> <span class="tok-n">name</span> <span class="tok-ow">in</span> <span class="tok-n">table</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;duplicate&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-n">table</span><span class="tok-p">[</span><span class="tok-n">name</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">spec</span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">discover</span><span class="tok-p">(</span><span class="tok-n">table</span><span class="tok-p">,</span> <span class="tok-n">grants</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>    <span class="tok-k">return</span> <span class="tok-nb">sorted</span><span class="tok-p">(</span><span class="tok-n">name</span> <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">spec</span> <span class="tok-ow">in</span> <span class="tok-n">table</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">()</span> <span class="tok-k">if</span> <span class="tok-n">spec</span><span class="tok-o">.</span><span class="tok-n">scope</span> <span class="tok-ow">in</span> <span class="tok-n">grants</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>
+</span></span><span data-line="19"><span>
+</span></span><span data-line="20"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">call</span><span class="tok-p">(</span><span class="tok-n">table</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-p">,</span> <span class="tok-n">grants</span><span class="tok-p">,</span> <span class="tok-n">fetch</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>    <span class="tok-k">if</span> <span class="tok-n">name</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">table</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown tool&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>    <span class="tok-n">spec</span> <span class="tok-o">=</span> <span class="tok-n">table</span><span class="tok-p">[</span><span class="tok-n">name</span><span class="tok-p">]</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-n">spec</span><span class="tok-o">.</span><span class="tok-n">scope</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">grants</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">raise</span> <span class="tok-ne">PermissionError</span><span class="tok-p">(</span><span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">args</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span> <span class="tok-ow">or</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">args</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-n">spec</span><span class="tok-o">.</span><span class="tok-n">field</span><span class="tok-p">}:</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;schema&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>    <span class="tok-n">key</span> <span class="tok-o">=</span> <span class="tok-n">args</span><span class="tok-p">[</span><span class="tok-n">spec</span><span class="tok-o">.</span><span class="tok-n">field</span><span class="tok-p">]</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">str</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">key</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">():</span>
+</span></span><span data-line="30"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="31"><span>    <span class="tok-n">reply</span> <span class="tok-o">=</span> <span class="tok-n">fetch</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">reply</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span> <span class="tok-ow">or</span> <span class="tok-n">reply</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;id&quot;</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">key</span><span class="tok-p">:</span>
+</span></span><span data-line="33"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;source&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>    <span class="tok-n">pages</span><span class="tok-p">,</span> <span class="tok-n">until</span> <span class="tok-o">=</span> <span class="tok-n">reply</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">),</span> <span class="tok-n">reply</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;until&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">pages</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="37"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">until</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">now</span> <span class="tok-o">&gt;=</span> <span class="tok-n">until</span><span class="tok-p">:</span>
+</span></span><span data-line="38"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;expired&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="39"><span>    <span class="tok-k">return</span> <span class="tok-n">pages</span>
+</span></span><span data-line="40"><span>
+</span></span><span data-line="41"><span>
+</span></span><span data-line="42"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="43"><span>    <span class="tok-n">tools</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="44"><span>    <span class="tok-n">register</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v1&quot;</span><span class="tok-p">,</span> <span class="tok-n">Spec</span><span class="tok-p">(</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="45"><span>    <span class="tok-n">register</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-n">Spec</span><span class="tok-p">(</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="46"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">discover</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">}))</span>
+</span></span><span data-line="47"><span>
+</span></span><span data-line="48"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">lookup</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">):</span>
+</span></span><span data-line="49"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;id&quot;</span><span class="tok-p">:</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">:</span> <span class="tok-mi">20</span><span class="tok-p">,</span> <span class="tok-s2">&quot;until&quot;</span><span class="tok-p">:</span> <span class="tok-mi">8</span><span class="tok-p">}</span>
+</span></span><span data-line="50"><span>
+</span></span><span data-line="51"><span>    <span class="tok-k">for</span> <span class="tok-n">field</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;document&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="52"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="53"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-n">field</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">},</span> <span class="tok-n">lookup</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">))</span>
+</span></span><span data-line="54"><span>        <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+</span></span><span data-line="55"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">error</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.registry</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Spec</span><span class="tok-p">,</span> <span class="tok-n">call</span><span class="tok-p">,</span> <span class="tok-n">discover</span><span class="tok-p">,</span> <span class="tok-n">register</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">RegistryTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="8"><span>        <span class="tok-n">register</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v1&quot;</span><span class="tok-p">,</span> <span class="tok-n">Spec</span><span class="tok-p">(</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="9"><span>        <span class="tok-n">register</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-n">Spec</span><span class="tok-p">(</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">calls</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">fetch</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">calls</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;id&quot;</span><span class="tok-p">:</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">:</span> <span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-s2">&quot;until&quot;</span><span class="tok-p">:</span> <span class="tok-mi">8</span><span class="tok-p">}</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_registration</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;duplicate&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>            <span class="tok-n">register</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-n">Spec</span><span class="tok-p">(</span><span class="tok-s2">&quot;new&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="19"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">discover</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-nb">set</span><span class="tok-p">()),</span> <span class="tok-p">[])</span>
+</span></span><span data-line="20"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">discover</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">}),</span> <span class="tok-p">[</span><span class="tok-s2">&quot;pages_v1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="21"><span>
+</span></span><span data-line="22"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_two_versions</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">field</span> <span class="tok-ow">in</span> <span class="tok-p">((</span><span class="tok-s2">&quot;pages_v1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;file&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;document&quot;</span><span class="tok-p">)):</span>
+</span></span><span data-line="24"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-n">field</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">},</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">fetch</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">),</span> <span class="tok-mi">12</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">calls</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="26"><span>
+</span></span><span data-line="27"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_revoked</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="28"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">PermissionError</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>            <span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v1&quot;</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">},</span> <span class="tok-nb">set</span><span class="tok-p">(),</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">fetch</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">calls</span><span class="tok-p">,</span> <span class="tok-p">[])</span>
+</span></span><span data-line="31"><span>
+</span></span><span data-line="32"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_arguments</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>        <span class="tok-k">for</span> <span class="tok-n">args</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot; &quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;document&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;x&quot;</span><span class="tok-p">:</span> <span class="tok-mi">1</span><span class="tok-p">}):</span>
+</span></span><span data-line="34"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="35"><span>                <span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v2&quot;</span><span class="tok-p">,</span> <span class="tok-n">args</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">},</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">fetch</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;unknown tool&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>            <span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v3&quot;</span><span class="tok-p">,</span> <span class="tok-p">{},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">},</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">fetch</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">calls</span><span class="tok-p">,</span> <span class="tok-p">[])</span>
+</span></span><span data-line="39"><span>
+</span></span><span data-line="40"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_expired</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="41"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;expired&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="42"><span>            <span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v1&quot;</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">},</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">fetch</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">)</span>
+</span></span><span data-line="43"><span>
+</span></span><span data-line="44"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_bad_output</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="45"><span>        <span class="tok-k">for</span> <span class="tok-n">value</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;id&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;id&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-s2">&quot;until&quot;</span><span class="tok-p">:</span> <span class="tok-mi">8</span><span class="tok-p">}):</span>
+</span></span><span data-line="46"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="47"><span>                <span class="tok-n">call</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">tools</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages_v1&quot;</span><span class="tok-p">,</span> <span class="tok-p">{</span><span class="tok-s2">&quot;file&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">},</span> <span class="tok-k">lambda</span> <span class="tok-n">k</span><span class="tok-p">:</span> <span class="tok-n">value</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="boot.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

@@ -1,13 +1,13 @@
-edition: "phase-5.3"
+edition: "phase-5.4"
 approved_phases: [0, 1, 2, 3, 4, 5]
 current_phase: 5
 accepted_template: "234b494"
 review_round: 3
 status: in_progress
 bulk_authoring_approved: true
-batch: 3
-published_chapters: ["00", "01", "02", "03", "04", "05", "06", "07", "08", "14", "15", "16", "17", "31", "32", "33", "34", "47", "48", "49", "50"]
-next_candidates: ["09", "10", "11", "18", "35", "51"]
+batch: 4
+published_chapters: ["00", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "14", "15", "16", "17", "18", "31", "32", "33", "34", "35", "47", "48", "49", "50", "51"]
+next_candidates: ["12", "13", "19", "20", "36", "52"]
 root: 'F:\workspace'
 repository: ocean-wt/Agent-Engineering
 main_directory: Agent-Engineering

@@ -7,16 +7,16 @@
 "06": {volume: "0", title: "网络与 API", status: published, slug: http_api}
 "07": {volume: "0", title: "数据契约", status: published, slug: contracts}
 "08": {volume: "0", title: "数据库与事务", status: published, slug: transactions}
-"09": {volume: "0", title: "容器与虚拟化", status: planned}
-"10": {volume: "0", title: "语言模型与分词", status: planned}
-"11": {volume: "0", title: "Transformer 与注意力", status: planned}
+"09": {volume: "0", title: "容器与虚拟化", status: published, slug: layers}
+"10": {volume: "0", title: "语言模型与分词", status: published, slug: tokens}
+"11": {volume: "0", title: "Transformer 与注意力", status: published, slug: attention}
 "12": {volume: "0", title: "向量与检索", status: planned}
 "13": {volume: "0", title: "模型推理与接口", status: planned}
 "14": {volume: "I", title: "Agent Loop 与 ReAct", status: accepted, slug: loop}
 "15": {volume: "I", title: "规划与任务图", status: published, slug: planning}
 "16": {volume: "I", title: "Worker 与并发调度", status: published, slug: scheduler}
 "17": {volume: "I", title: "多 Agent 编排", status: published, slug: team}
-"18": {volume: "I", title: "长程状态", status: planned}
+"18": {volume: "I", title: "长程状态", status: published, slug: history}
 "19": {volume: "I", title: "上下文组装", status: planned}
 "20": {volume: "I", title: "压缩与预算", status: planned}
 "21": {volume: "I", title: "检索与重排", status: planned}
@@ -33,7 +33,7 @@
 "32": {volume: "II", title: "会话与事件系统", status: published, slug: events}
 "33": {volume: "II", title: "Worker 与工具编排", status: published, slug: leases}
 "34": {volume: "II", title: "上下文与执行交接", status: published, slug: handoff}
-"35": {volume: "II", title: "工具平台", status: planned}
+"35": {volume: "II", title: "工具平台", status: published, slug: registry}
 "36": {volume: "II", title: "模型适配器", status: planned}
 "37": {volume: "II", title: "模型路由与降级", status: planned}
 "38": {volume: "II", title: "外部服务集成", status: planned}
@@ -49,7 +49,7 @@
 "48": {volume: "III", title: "云端浏览器", status: published, slug: contexts}
 "49": {volume: "III", title: "虚拟桌面与移动环境", status: published, slug: focus}
 "50": {volume: "III", title: "文件系统和网络", status: published, slug: access}
-"51": {volume: "III", title: "虚拟机与 MicroVM", status: planned}
+"51": {volume: "III", title: "虚拟机与 MicroVM", status: published, slug: boot}
 "52": {volume: "III", title: "沙箱池与快照", status: planned}
 "53": {volume: "III", title: "工具可靠性", status: planned}
 "54": {volume: "III", title: "长任务与状态存储", status: planned}

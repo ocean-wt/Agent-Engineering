@@ -1,10 +1,10 @@
 branch: feat/agent-core
 directory: PA-Agent-Core
-chapters: ["14", "15", "16", "17"]
+chapters: ["14", "15", "16", "17", "18"]
 accepted_sample: "14"
-latest_lesson: "17"
-commit: "8452c18"
-component: labs/team.py
-tests: tests/test_team.py
-component_tests_passed: 5
-next_candidate: "18"
+latest_lesson: "18"
+commit: "651d7e7"
+component: labs/history.py
+tests: tests/test_history.py
+component_tests_passed: 6
+next_candidate: "19"

@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>11｜Transformer 与注意力，第一个位置为什么不能看第二个位置？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把一次查资料拆成三个问题</a><a href="#s1">🔵 原理篇 · 用纸笔算出第二行的 10.679</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 用框架结果和条件断点互相核对</a><a href="#s4">🔴 架构篇 · 上下文翻倍，哪些成本也跟着变化</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" aria-current=page>11　Transformer 与注意力</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a></div></nav></aside>
+    <article><div class="eyebrow">实验 12　/　Self-Attention　 ·　 CH.11</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 把一次查资料拆成三个问题</a><a href="#s1">🔵 原理篇 · 用纸笔算出第二行的 10.679</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 用框架结果和条件断点互相核对</a><a href="#s4">🔴 架构篇 · 上下文翻倍，哪些成本也跟着变化</a><a href="#s5">自测、面试与交付</a></details><h1>11｜Transformer 与注意力，第一个位置为什么不能看第二个位置？</h1>
+<blockquote>
+<p>两张卡片分别写着 12 和 8。我们让第一个位置平均参考两张卡，得到 10。打开因果遮罩后，它只能输出 12。第二个位置却仍然输出约 10.679。究竟哪一步改变了？</p>
+</blockquote>
+<p>先读 <a href="tokens.html">第 10 章</a>。你只需会乘法、加法和查表。基础实验用 Python 3.10+ 标准库手写单头注意力，再选做一次 PyTorch 对照。12 和 8 只是方便观察的数值特征，本章的运算目标是混合信息，不负责计算总页数。</p>
+<h2 id="s0">🟢 基础篇 · 把一次查资料拆成三个问题</h2>
+<p>在资料室里，你会拿着一个问题，比较每份材料的索引，最后读出内容。注意力也把这三件事分开。区别在于它可以按不同权重同时吸收多份材料，权重由向量计算得到。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>符号</th>
+<th>中文与英文</th>
+<th>负责的事</th>
+<th>本课形状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Q</td>
+<td>查询 Query</td>
+<td>这个位置想找什么特征</td>
+<td>两个位置，每个有两个数</td>
+</tr>
+<tr>
+<td>K</td>
+<td>键 Key</td>
+<td>这个位置能和什么查询匹配</td>
+<td>两个位置，每个有两个数</td>
+</tr>
+<tr>
+<td>V</td>
+<td>值 Value</td>
+<td>匹配以后取出什么内容</td>
+<td>每个位置一个数</td>
+</tr>
+<tr>
+<td>权重</td>
+<td>Attention weights</td>
+<td>各个可见位置分别占多大比例</td>
+<td>每行之和为 1</td>
+</tr>
+</tbody>
+</table></div>
+<p>向量可以先理解成按顺序放好的一行数，矩阵就是把许多行排起来。点积的做法是对应位置相乘再相加。比如 [1, 2] 和 [3, 4] 的点积是 1 × 3 + 2 × 4 = 11。点积大意味着在当前表示和尺度下分数较高，向量长度也会影响分数。</p>
+<h3 id="part1">Transformer 里还有哪些步骤</h3>
+<p>以常见的解码器模型为例。词表编号查出嵌入向量，模型通过位置编码或旋转等机制表示顺序。每一层用学到的投影把隐藏表示变换为 Q、K、V。自注意力让各位置从同一序列读取信息。多头注意力让多组投影分别计算，拼接后再做输出投影。</p>
+<p>逐位置的前馈网络进一步变换特征，残差连接给原表示保留一条相加路径，归一化帮助控制数值尺度。多层堆叠后，输出层为词表中的候选编号打分。注意力在可见位置之间分配权重，最终生成则在词表上选择编号，两步归一化的对象不同。本章单独取出其中一个头，直接提供 Q、K、V。</p>
+<h2 id="s1">🔵 原理篇 · 用纸笔算出第二行的 10.679</h2>
+<p>先把输入抄在纸上，行号从 1 开始。代码里的下标从 0 开始。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>查询 Q</th>
+<th>键 K</th>
+<th>值 V</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>[0, 0]</td>
+<td>[1, 0]</td>
+<td>12</td>
+</tr>
+<tr>
+<td>2</td>
+<td>[1, 0]</td>
+<td>[0, 1]</td>
+<td>8</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>第一步，算匹配分。</strong> 拿第二行查询 [1, 0] 分别和两个键做点积，得到 [1, 0]。键的维度 d 是 2。每个分数除以 √2，得到约 [0.7071, 0]。矩阵写法中的 QKᵀ 就是把每个查询和每个键都做一次这样的点积。</p>
+<p>为什么除以 √d？在一个简化假设下，各乘积项独立、均值为零、方差为 1。相加 d 项，方差变成 d，典型波动尺度变成 √d。缩放可以减少维度增大时分数过分拉开、权重过早集中在单一位置的情况。真实训练数据并不严格满足上述假设。</p>
+<p><strong>第二步，决定谁可见。</strong> 用前缀预测下一个编号时，第一个位置只能读到自己，第二个位置可以读到自己和第一项。如果训练时让第一项看到第二个输入，它就提前拿到了本来要预测的内容。因果遮罩把未来位置排除在归一化之外。训练能并行计算多行，每一行仍只读取自己的前缀。</p>
+<pre data-label="文本"><code class="language-text">             键 1      键 2
+查询 1        可见      屏蔽
+查询 2        可见      可见
+</code></pre>
+<p><strong>第三步，把分数换成份额。</strong> Softmax 对每个分数取指数，再除以所有可见项的指数之和。第二行两个指数约为 2.0281 和 1，第一项占 2.0281 ÷ 3.0281 ≈ 0.6698，第二项约占 0.3302。第一行若两项都可见，分数为 [0, 0]，指数相等，各占一半。只允许看自己时，唯一可见项权重为 1。</p>
+<p><strong>第四步，混合数值。</strong> 第二行使用未舍入的权重，0.66976155 × 12 + 0.33023845 × 8 ≈ 10.679046。第一行无遮挡为 10，有遮罩为 12。两项权重非负且和为 1，因此本例单个标量输出必在 8 到 12 之间。这个范围检查不适用于后续加上残差和输出投影的完整层。</p>
+<section id="lab" data-lab="attention"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>打分</span><span data-node="1"><i>2</i>遮罩</span><span data-node="2"><i>3</i>混合</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/attention.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_attention.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">causal False
+[0.5, 0.5] 10.0
+[0.6698, 0.3302] 10.679
+causal True
+[1.0, 0.0] 12.0
+[0.6698, 0.3302] 10.679
+</code></pre>
+<p>每行先给两个位置的权重，再给混合结果。第一行的变化验证可见范围，第二行不变是因为它本来就能看到两个位置。只在打印时舍入，手算最后几位有细小差异属于正常情况。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–8 行 · 让指数计算保持稳定</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">math</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">exp</span><span class="tok-p">,</span> <span class="tok-n">sqrt</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">softmax</span><span class="tok-p">(</span><span class="tok-n">scores</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-n">peak</span> <span class="tok-o">=</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-n">scores</span><span class="tok-p">)</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">terms</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">exp</span><span class="tok-p">(</span><span class="tok-n">s</span> <span class="tok-o">-</span> <span class="tok-n">peak</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">s</span> <span class="tok-ow">in</span> <span class="tok-n">scores</span><span class="tok-p">]</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">total</span> <span class="tok-o">=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">terms</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">return</span> <span class="tok-p">[</span><span class="tok-n">t</span> <span class="tok-o">/</span> <span class="tok-n">total</span> <span class="tok-k">for</span> <span class="tok-n">t</span> <span class="tok-ow">in</span> <span class="tok-n">terms</span><span class="tok-p">]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　exp 计算自然指数，sqrt 计算平方根。</li>
+<li><strong>4–6 行</strong>　对每项减去最大分数再取指数。所有指数等比例缩小，最终份额不变，最大指数为 1。</li>
+<li><strong>7–8 行</strong>　计算分母后逐项相除。这里假定分数有限且至少有一项可见。</li>
+</ul>
+<h4>第 11–18 行 · 先检查形状，防止悄悄丢列</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="11"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">attention</span><span class="tok-p">(</span><span class="tok-n">queries</span><span class="tok-p">,</span> <span class="tok-n">keys</span><span class="tok-p">,</span> <span class="tok-n">values</span><span class="tok-p">,</span> <span class="tok-n">causal</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>    <span class="tok-n">n</span> <span class="tok-o">=</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">queries</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">n</span> <span class="tok-ow">or</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">keys</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">n</span> <span class="tok-ow">or</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">values</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">n</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;length&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>    <span class="tok-n">width</span> <span class="tok-o">=</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">queries</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">])</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">width</span> <span class="tok-ow">or</span> <span class="tok-nb">any</span><span class="tok-p">(</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">row</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">width</span> <span class="tok-k">for</span> <span class="tok-n">row</span> <span class="tok-ow">in</span> <span class="tok-p">[</span><span class="tok-o">*</span><span class="tok-n">queries</span><span class="tok-p">,</span> <span class="tok-o">*</span><span class="tok-n">keys</span><span class="tok-p">]):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;width&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>    <span class="tok-n">rows</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>11–14 行</strong>　本例限定自注意力的查询、键和值拥有相同且非零的位置数。</li>
+<li><strong>15–17 行</strong>　取查询宽度，核对每个查询和键都一样宽。否则 zip 会在较短向量结束时提前停下。</li>
+<li><strong>18 行</strong>　rows 保存每个位置的完整权重和输出。</li>
+</ul>
+<h4>第 19–28 行 · 按行完成打分、遮罩和混合</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="19"><span>    <span class="tok-k">for</span> <span class="tok-n">i</span><span class="tok-p">,</span> <span class="tok-n">q</span> <span class="tok-ow">in</span> <span class="tok-nb">enumerate</span><span class="tok-p">(</span><span class="tok-n">queries</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">end</span> <span class="tok-o">=</span> <span class="tok-n">i</span> <span class="tok-o">+</span> <span class="tok-mi">1</span> <span class="tok-k">if</span> <span class="tok-n">causal</span> <span class="tok-k">else</span> <span class="tok-n">n</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">scores</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">for</span> <span class="tok-n">k</span> <span class="tok-ow">in</span> <span class="tok-n">keys</span><span class="tok-p">[:</span><span class="tok-n">end</span><span class="tok-p">]:</span>
+</span></span><span data-line="23"><span>            <span class="tok-n">dot</span> <span class="tok-o">=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">*</span> <span class="tok-n">b</span> <span class="tok-k">for</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-nb">zip</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>            <span class="tok-n">scores</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">dot</span> <span class="tok-o">/</span> <span class="tok-n">sqrt</span><span class="tok-p">(</span><span class="tok-n">width</span><span class="tok-p">))</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">weights</span> <span class="tok-o">=</span> <span class="tok-n">softmax</span><span class="tok-p">(</span><span class="tok-n">scores</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>        <span class="tok-n">mixed</span> <span class="tok-o">=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">w</span> <span class="tok-o">*</span> <span class="tok-n">v</span> <span class="tok-k">for</span> <span class="tok-n">w</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-nb">zip</span><span class="tok-p">(</span><span class="tok-n">weights</span><span class="tok-p">,</span> <span class="tok-n">values</span><span class="tok-p">[:</span><span class="tok-n">end</span><span class="tok-p">]))</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">rows</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-n">weights</span> <span class="tok-o">+</span> <span class="tok-p">[</span><span class="tok-mf">0.0</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-p">(</span><span class="tok-n">n</span> <span class="tok-o">-</span> <span class="tok-n">end</span><span class="tok-p">),</span> <span class="tok-n">mixed</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>    <span class="tok-k">return</span> <span class="tok-n">rows</span>
+</span></span></code></pre>
+<ul>
+<li><strong>19–20 行</strong>　i 从 0 开始。因果模式取到 i + 1 之前，刚好包括当前位置。关闭时可看全部 n 项。</li>
+<li><strong>21–22 行</strong>　每行重新创建列表，只枚举可见的键。</li>
+<li><strong>23–24 行</strong>　zip 把对应维度配成一对，逐项乘积求和，再按维度平方根缩放。</li>
+<li><strong>25 行</strong>　只用可见分数计算 Softmax，未来项不会进入分母。</li>
+<li><strong>26 行</strong>　把权重与对应标量值相乘后求和。V 为向量时每个分量都要这样算。</li>
+<li><strong>27–28 行</strong>　为了便于显示，在权重末尾给不可见位置补零，随后返回各行。</li>
+</ul>
+<h4>第 31–37 行 · 一次只改一个开关</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="31"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>    <span class="tok-n">q</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">]]</span>
+</span></span><span data-line="33"><span>    <span class="tok-n">k</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">]]</span>
+</span></span><span data-line="34"><span>    <span class="tok-k">for</span> <span class="tok-n">mask</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="35"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;causal&quot;</span><span class="tok-p">,</span> <span class="tok-n">mask</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>        <span class="tok-k">for</span> <span class="tok-n">weights</span><span class="tok-p">,</span> <span class="tok-n">value</span> <span class="tok-ow">in</span> <span class="tok-n">attention</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">],</span> <span class="tok-n">mask</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>            <span class="tok-nb">print</span><span class="tok-p">([</span><span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">w</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">w</span> <span class="tok-ow">in</span> <span class="tok-n">weights</span><span class="tok-p">],</span> <span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>31–33 行</strong>　给出固定查询与键，避免随机参数干扰判断。</li>
+<li><strong>34–36 行</strong>　先不遮罩，再只看前缀。两轮使用完全相同的 V。</li>
+<li><strong>37 行</strong>　权重与结果显示到最多四位小数，内部值继续保持原精度。</li>
+</ul>
+<h3 id="project">项目练习 · 改动未来位置，看过去会不会变</h3>
+<p>保存为 <code>future.py</code>，执行 <code>python -B future.py</code>。把第二项从 8 放大到 80，第一项保持 12。若第一位置真的看不到未来，预期哪一项输出必须不变？</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.attention</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">attention</span>
+
+<span class="tok-n">q</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">]]</span>
+<span class="tok-n">k</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">]]</span>
+<span class="tok-k">for</span> <span class="tok-n">mask</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+    <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">attention</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">],</span> <span class="tok-n">mask</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-mi">80</span><span class="tok-p">)]</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">mask</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-n">first</span> <span class="tok-o">==</span> <span class="tok-p">([</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">12</span><span class="tok-p">]</span> <span class="tok-k">if</span> <span class="tok-n">mask</span> <span class="tok-k">else</span> <span class="tok-p">[</span><span class="tok-mi">10</span><span class="tok-p">,</span> <span class="tok-mi">46</span><span class="tok-p">])</span>
+</code></pre>
+<p>没有遮罩时第一行从 10 变为 46。有遮罩时仍为 12。常见错误是把未来分数直接设为 0 再做 Softmax。因为 exp(0) = 1，被屏蔽位置仍会分走权重。可在归一化前排除它，或对相应分数加负无穷。全行都被屏蔽时要另外定义处理方式。</p>
+<h2 id="s3">🟠 进阶篇 · 用框架结果和条件断点互相核对</h2>
+<p>阅读 <a href="https://github.com/pytorch/pytorch/blob/1eba9b3aa3c43f86f4a2c807ac8e12c4a7767340/torch/nn/functional.py#L5732-L5757">PyTorch 2.6.0 的缩放点积注意力等价实现第 5732–5757 行</a>。先根据查询末维计算缩放系数，再用下三角可见区域构造偏置。矩阵乘法后加上偏置，在最后一维做 Softmax，再乘 V。它是文档中的等价表达，实际后端可能采用融合内核，未必把整张分数表写入显存。</p>
+<p>在终端运行 <code>python -B -m pdb labs/attention.py</code>，输入 <code>b 27, causal and i == 1</code>、<code>c</code>、<code>p (scores, weights)</code>、<code>p mixed</code>。停在加权求和完成后，能同时看到 0.7071、0.6698 和 10.679 的来历。用 <code>q</code> 退出。若权重接近 0.7311，先检查是否忘了除以 √2。</p>
+<h3 id="part4">在 CPU 上复算</h3>
+<p>选做实验需要 PyTorch。可在已有 PyTorch 环境运行，或参考 <a href="https://pytorch.org/get-started/locally/">PyTorch 安装说明</a> 选择适合本机的 CPU 版本。把下面代码保存为 <code>compare_attention.py</code>，执行 <code>python -B compare_attention.py</code>。本次验证使用 2.6.0 CPU 版，不下载模型。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">torch</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">torch.nn.functional</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">scaled_dot_product_attention</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.attention</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">attention</span>
+
+<span class="tok-n">q</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">]]</span>
+<span class="tok-n">k</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">]]</span>
+<span class="tok-n">v</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">]</span>
+
+<span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">tensor</span><span class="tok-p">(</span><span class="tok-n">rows</span><span class="tok-p">):</span>
+    <span class="tok-k">return</span> <span class="tok-n">torch</span><span class="tok-o">.</span><span class="tok-n">tensor</span><span class="tok-p">(</span><span class="tok-n">rows</span><span class="tok-p">,</span> <span class="tok-n">dtype</span><span class="tok-o">=</span><span class="tok-n">torch</span><span class="tok-o">.</span><span class="tok-n">float64</span><span class="tok-p">)[</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-p">:,</span> <span class="tok-p">:]</span>
+
+<span class="tok-k">for</span> <span class="tok-n">mask</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+    <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-n">scaled_dot_product_attention</span><span class="tok-p">(</span>
+        <span class="tok-n">tensor</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">),</span> <span class="tok-n">tensor</span><span class="tok-p">(</span><span class="tok-n">k</span><span class="tok-p">),</span> <span class="tok-n">tensor</span><span class="tok-p">([[</span><span class="tok-n">x</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-n">v</span><span class="tok-p">]),</span>
+        <span class="tok-n">dropout_p</span><span class="tok-o">=</span><span class="tok-mf">0.0</span><span class="tok-p">,</span> <span class="tok-n">is_causal</span><span class="tok-o">=</span><span class="tok-n">mask</span><span class="tok-p">)</span>
+    <span class="tok-n">expected</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">x</span> <span class="tok-k">for</span> <span class="tok-n">_</span><span class="tok-p">,</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-n">attention</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">,</span> <span class="tok-n">mask</span><span class="tok-p">)]</span>
+    <span class="tok-n">actual</span> <span class="tok-o">=</span> <span class="tok-n">result</span><span class="tok-o">.</span><span class="tok-n">flatten</span><span class="tok-p">()</span><span class="tok-o">.</span><span class="tok-n">tolist</span><span class="tok-p">()</span>
+    <span class="tok-k">assert</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-nb">abs</span><span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">-</span> <span class="tok-n">b</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-nb">zip</span><span class="tok-p">(</span><span class="tok-n">actual</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-p">))</span> <span class="tok-o">&lt;</span> <span class="tok-mf">1e-10</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">mask</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-n">actual</span><span class="tok-p">])</span>
+</code></pre>
+<p>两个 None 在前面增加批次和头两个维度。Q、K 的形状是 [1, 1, 2, 2]，V 是 [1, 1, 2, 1]。为便于数值核对，使用双精度并把随机丢弃比例设成零。两行输出应为 False [10.0, 10.679] 和 True [12.0, 10.679]。误差阈值针对这组 CPU 双精度输入，不能原样套到低精度大模型上。</p>
+<h2 id="s4">🔴 架构篇 · 上下文翻倍，哪些成本也跟着变化</h2>
+<p>若序列长度为 n，完整注意力每头有 n² 个位置对，每次点积计算 d 个分量。因果可见项有 n(n + 1) ÷ 2 个。以完整分数矩阵为例，长度 1024 时有 1,048,576 项，每项 2 字节约占 2 MiB。长度 2048 时约占 8 MiB。这只是单个头的一张假想完整矩阵，实际峰值还取决于批量、精度、实现和其他中间量。</p>
+<p>生成时可以缓存已有位置的 K、V，减少重复计算，代价是随历史增长的缓存。输入很长时先判断哪些材料值得保留。优化前固定样本、遮罩与精度，比较输出误差、首个 token 延迟、后续生成速度和内存。若新内核让未来位置影响过去，先回退实现，复查掩码含义和维度顺序。</p>
+<p>注意力权重只描述这一步的信息混合。权重高不能自动证明最终答案真实，也不能给工具授予执行权限。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　Q、K 和 V 各自负责什么？权重在哪一维归一化？</li>
+<li><strong>L2</strong>　第一个位置的两个分数都是零，遮罩开关前后输出分别是多少？</li>
+<li><strong>L3</strong>　让两个值都为 7，证明每行输出仍约为 7。</li>
+<li><strong>L4</strong>　屏蔽未来的代码把未来分数设为零，为什么测试仍失败？</li>
+<li><strong>L5</strong>　把上下文长度翻倍时，如何评估是否值得更换注意力实现？</li>
+</ul>
+<p><a href="attention-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">math</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">exp</span><span class="tok-p">,</span> <span class="tok-n">sqrt</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">softmax</span><span class="tok-p">(</span><span class="tok-n">scores</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-n">peak</span> <span class="tok-o">=</span> <span class="tok-nb">max</span><span class="tok-p">(</span><span class="tok-n">scores</span><span class="tok-p">)</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">terms</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">exp</span><span class="tok-p">(</span><span class="tok-n">s</span> <span class="tok-o">-</span> <span class="tok-n">peak</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">s</span> <span class="tok-ow">in</span> <span class="tok-n">scores</span><span class="tok-p">]</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">total</span> <span class="tok-o">=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">terms</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">return</span> <span class="tok-p">[</span><span class="tok-n">t</span> <span class="tok-o">/</span> <span class="tok-n">total</span> <span class="tok-k">for</span> <span class="tok-n">t</span> <span class="tok-ow">in</span> <span class="tok-n">terms</span><span class="tok-p">]</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">attention</span><span class="tok-p">(</span><span class="tok-n">queries</span><span class="tok-p">,</span> <span class="tok-n">keys</span><span class="tok-p">,</span> <span class="tok-n">values</span><span class="tok-p">,</span> <span class="tok-n">causal</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>    <span class="tok-n">n</span> <span class="tok-o">=</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">queries</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">n</span> <span class="tok-ow">or</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">keys</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">n</span> <span class="tok-ow">or</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">values</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">n</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;length&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>    <span class="tok-n">width</span> <span class="tok-o">=</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">queries</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">])</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">width</span> <span class="tok-ow">or</span> <span class="tok-nb">any</span><span class="tok-p">(</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">row</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">width</span> <span class="tok-k">for</span> <span class="tok-n">row</span> <span class="tok-ow">in</span> <span class="tok-p">[</span><span class="tok-o">*</span><span class="tok-n">queries</span><span class="tok-p">,</span> <span class="tok-o">*</span><span class="tok-n">keys</span><span class="tok-p">]):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;width&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>    <span class="tok-n">rows</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="19"><span>    <span class="tok-k">for</span> <span class="tok-n">i</span><span class="tok-p">,</span> <span class="tok-n">q</span> <span class="tok-ow">in</span> <span class="tok-nb">enumerate</span><span class="tok-p">(</span><span class="tok-n">queries</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">end</span> <span class="tok-o">=</span> <span class="tok-n">i</span> <span class="tok-o">+</span> <span class="tok-mi">1</span> <span class="tok-k">if</span> <span class="tok-n">causal</span> <span class="tok-k">else</span> <span class="tok-n">n</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">scores</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">for</span> <span class="tok-n">k</span> <span class="tok-ow">in</span> <span class="tok-n">keys</span><span class="tok-p">[:</span><span class="tok-n">end</span><span class="tok-p">]:</span>
+</span></span><span data-line="23"><span>            <span class="tok-n">dot</span> <span class="tok-o">=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">*</span> <span class="tok-n">b</span> <span class="tok-k">for</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-nb">zip</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>            <span class="tok-n">scores</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">dot</span> <span class="tok-o">/</span> <span class="tok-n">sqrt</span><span class="tok-p">(</span><span class="tok-n">width</span><span class="tok-p">))</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">weights</span> <span class="tok-o">=</span> <span class="tok-n">softmax</span><span class="tok-p">(</span><span class="tok-n">scores</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>        <span class="tok-n">mixed</span> <span class="tok-o">=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">w</span> <span class="tok-o">*</span> <span class="tok-n">v</span> <span class="tok-k">for</span> <span class="tok-n">w</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-nb">zip</span><span class="tok-p">(</span><span class="tok-n">weights</span><span class="tok-p">,</span> <span class="tok-n">values</span><span class="tok-p">[:</span><span class="tok-n">end</span><span class="tok-p">]))</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">rows</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-n">weights</span> <span class="tok-o">+</span> <span class="tok-p">[</span><span class="tok-mf">0.0</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-p">(</span><span class="tok-n">n</span> <span class="tok-o">-</span> <span class="tok-n">end</span><span class="tok-p">),</span> <span class="tok-n">mixed</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>    <span class="tok-k">return</span> <span class="tok-n">rows</span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span>
+</span></span><span data-line="31"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>    <span class="tok-n">q</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">]]</span>
+</span></span><span data-line="33"><span>    <span class="tok-n">k</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">]]</span>
+</span></span><span data-line="34"><span>    <span class="tok-k">for</span> <span class="tok-n">mask</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="35"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;causal&quot;</span><span class="tok-p">,</span> <span class="tok-n">mask</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>        <span class="tok-k">for</span> <span class="tok-n">weights</span><span class="tok-p">,</span> <span class="tok-n">value</span> <span class="tok-ow">in</span> <span class="tok-n">attention</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">],</span> <span class="tok-n">mask</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>            <span class="tok-nb">print</span><span class="tok-p">([</span><span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">w</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">w</span> <span class="tok-ow">in</span> <span class="tok-n">weights</span><span class="tok-p">],</span> <span class="tok-nb">round</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.attention</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">attention</span><span class="tok-p">,</span> <span class="tok-n">softmax</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">AttentionTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">q</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">]]</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">k</span> <span class="tok-o">=</span> <span class="tok-p">[[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">]]</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_causal</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-n">rows</span> <span class="tok-o">=</span> <span class="tok-n">attention</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">])</span>
+</span></span><span data-line="12"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">rows</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">([</span><span class="tok-mf">1.0</span><span class="tok-p">,</span> <span class="tok-mf">0.0</span><span class="tok-p">],</span> <span class="tok-mf">12.0</span><span class="tok-p">))</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertAlmostEqual</span><span class="tok-p">(</span><span class="tok-n">rows</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-mi">0</span><span class="tok-p">][</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-mf">0.66976155</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertAlmostEqual</span><span class="tok-p">(</span><span class="tok-n">rows</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-mf">10.6790462</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_future</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">for</span> <span class="tok-n">causal</span><span class="tok-p">,</span> <span class="tok-n">expected</span> <span class="tok-ow">in</span> <span class="tok-p">((</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-mi">12</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-mi">46</span><span class="tok-p">)):</span>
+</span></span><span data-line="18"><span>            <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-n">attention</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">80</span><span class="tok-p">],</span> <span class="tok-n">causal</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">][</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-n">expected</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_unit_sum</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">for</span> <span class="tok-n">weights</span><span class="tok-p">,</span> <span class="tok-n">value</span> <span class="tok-ow">in</span> <span class="tok-n">attention</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">]):</span>
+</span></span><span data-line="23"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertAlmostEqual</span><span class="tok-p">(</span><span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">weights</span><span class="tok-p">),</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertAlmostEqual</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_shift</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">softmax</span><span class="tok-p">([</span><span class="tok-mi">1000</span><span class="tok-p">,</span> <span class="tok-mi">1000</span><span class="tok-p">]),</span> <span class="tok-p">[</span><span class="tok-mf">0.5</span><span class="tok-p">,</span> <span class="tok-mf">0.5</span><span class="tok-p">])</span>
+</span></span><span data-line="28"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">softmax</span><span class="tok-p">([</span><span class="tok-mi">1001</span><span class="tok-p">,</span> <span class="tok-mi">1000</span><span class="tok-p">]),</span> <span class="tok-n">softmax</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">]))</span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_inputs</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">for</span> <span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span> <span class="tok-ow">in</span> <span class="tok-p">(([],</span> <span class="tok-p">[],</span> <span class="tok-p">[]),</span> <span class="tok-p">([[</span><span class="tok-mi">1</span><span class="tok-p">]],</span> <span class="tok-p">[],</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">]),</span> <span class="tok-p">([[]],</span> <span class="tok-p">[[]],</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">]),</span>
+</span></span><span data-line="32"><span>                        <span class="tok-p">([[</span><span class="tok-mi">1</span><span class="tok-p">]],</span> <span class="tok-p">[[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">]],</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">])):</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>                <span class="tok-n">attention</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>
+</span></span><span data-line="36"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_single</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">attention</span><span class="tok-p">([[</span><span class="tok-mi">3</span><span class="tok-p">]],</span> <span class="tok-p">[[</span><span class="tok-mi">4</span><span class="tok-p">]],</span> <span class="tok-p">[</span><span class="tok-mi">7</span><span class="tok-p">]),</span> <span class="tok-p">[([</span><span class="tok-mf">1.0</span><span class="tok-p">],</span> <span class="tok-mf">7.0</span><span class="tok-p">)])</span>
+</span></span></code></pre>
+</details><a class="primary" href="loop.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

@@ -4,7 +4,7 @@
 
 ## 重建
 
-从仓库根目录运行。多数实验使用 Python 标准库。第 03 章还需要 Git，第 06 章使用回环地址，第 07 章选做实验需要 PyYAML 和 jsonschema，第 48 章浏览器实测另需 Playwright 和 Edge。建站另需 Python 3.10+ 和 [requirements.txt](requirements.txt) 中的库。以下 PowerShell 命令将临时文件和依赖放在当前仓库的 .local 下。
+从仓库根目录运行。多数实验使用 Python 标准库。第 03 章还需要 Git，第 06 章使用回环地址，第 07 章选做实验需要 PyYAML 和 jsonschema，第 10、11 章选做对照分别使用 tokenizers 和 PyTorch，第 48 章浏览器实测另需 Playwright 和 Edge。建站另需 Python 3.10+ 和 [requirements.txt](requirements.txt) 中的库。以下 PowerShell 命令将临时文件和依赖放在当前仓库的 .local 下。
 
 ```powershell
 $local = Join-Path (Get-Location) '.local'
