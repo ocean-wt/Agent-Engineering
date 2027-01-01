@@ -36,6 +36,28 @@ python -B -c "print('pages' in globals())"
 
 主键（Primary Key）使同一个编号不能对应两条草稿。唯一约束只能防重复，不能告诉你下次要接着做什么，所以还需要阶段字段。草稿内容固定为上节的 20 页，两个脚本可以独立运行。
 
+### 亲手查询一张表，先不碰已有文件
+
+把下面的代码放进仓库根目录下的新文件 `try_sql.py`，用 `python -B try_sql.py` 执行。`:memory:` 把数据库放在这一次连接的内存中，连接关闭后表也随之消失，适合练习语法。
+
+```python
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE jobs(id TEXT PRIMARY KEY, phase TEXT)")
+db.execute("INSERT INTO jobs VALUES (?, ?)", ("r1", "ready"))
+row = db.execute("SELECT phase FROM jobs WHERE id=?", ("r1",)).fetchone()
+print(row)
+db.execute("UPDATE jobs SET phase=? WHERE id=?", ("done", "r1"))
+print(row)
+print(db.execute("SELECT phase FROM jobs WHERE id=?", ("r1",)).fetchone())
+db.close()
+```
+
+你会依次看到 `('ready',)`、`('ready',)`、`('done',)`。查询返回的行像拍下的照片，更新表并不会重拍之前的照片。`fetchone()` 从结果中拿一行，哪怕只查一列，也会得到一个带逗号的元组。试着把最后一次查询中的 r1 改为 r2，找不到记录时它会返回 None。
+
+将这段实验和本章第 35 行对照。数据库里已经是 done，函数却还能根据旧的 phase 判断本次执行是首次创建。现在你可以解释这两个值为什么同时成立。注意，刚刚只验证了同一个连接内的读取行为，下一步才研究重启后还能看见什么。
+
 ## 🔵 原理篇 · 先找可能断电的缝隙
 
 假设先把草稿写到磁盘，下一步才把任务标为完成。两次写入分别提交，中间退出，重启后仍看到 ready。反过来先写 done，一旦在真正保存前退出，就会产生“显示完成但没有草稿”的假象。
@@ -74,6 +96,28 @@ python -B -c "print('pages' in globals())"
 Worker 是领取任务的执行进程。甲乙可能几乎同时读到 ready。SQLite 的 `BEGIN IMMEDIATE` 在读取这次决策所需的记录前先申请写事务。若甲先拿到，乙需等待甲提交，随后读取最新状态。示例最多等待锁约 3 秒。若仍繁忙，调用会报错，生产队列应有限重试并记录锁等待。
 
 这套做法适合很短的本地写入。把两小时模型推理放在写事务里，会让其他写任务排队。先在事务外准备输入，提交时只做短小、确定的状态变更。
+
+### 什么时候保存进度才划算
+
+把长任务想成一段反复计算、定期保存的工作。设每做 T 秒有效计算就保存一次，每次保存耗时 C 秒。每秒有效计算平均发生 λ 次故障。假定故障很少，落在两次保存之间的位置近似均匀，忽略恢复启动时间、保存本身失败和重复失败。
+
+先算每 1 秒有效工作额外花多少秒。保存开销是 C/T。若故障刚好落在开头，几乎不用重算，落在末尾就要重算 T 秒，均匀分布下平均是 T/2。乘以每秒的故障次数，得到下式。
+
+```text
+额外时间 / 有效工作时间 ≈ C/T + λT/2
+```
+
+这里的分母是有效工作时间。后文 `C/(T+C)` 计算的是保存占总时间的比例，两个口径不能混用。取假设值 C=2 秒，平均每 3600 秒有效计算发生一次故障，即 λ=1/3600。
+
+| 保存间隔 | 保存开销 | 重算开销 | 每 100 秒有效工作额外耗时 |
+| --- | --- | --- | --- |
+| 60 秒 | 2/60 | 60/7200 | 约 4.17 秒 |
+| 120 秒 | 2/120 | 120/7200 | 约 3.33 秒 |
+| 240 秒 | 2/240 | 240/7200 | 约 4.17 秒 |
+
+为什么中间更好？两个正数的乘积相同，越接近时和越小。可以把 `(√a−√b)² ≥ 0` 展开得到 `a+b ≥ 2√(ab)`。这里两项相乘总是 Cλ/2，所以让它们相等可得 `T = √(2C/λ) = 120 秒`。即使没学过开方，也可以先用表格逐个试算。
+
+这个结果只适用于允许重算的工作。若业务要求最多丢失 30 秒的计算进度，就不能选 120 秒。对于外部转账或发送邮件，更不能等到下一个定时保存点才登记意图。先识别不可重复的效果，再讨论性能。
 
 ## 🟡 实践篇 · 在两条指令之间把进程停掉
 
@@ -258,6 +302,42 @@ if __name__ == "__main__":
 
 实验验证的是本地进程退出和 SQLite 事务，不覆盖整机掉电、磁盘损坏、分布式脑裂或文件系统错误的写入承诺。
 
+### 串联项目 2/3 · 给报告加上可恢复的保存动作
+
+打开第 14 章创建的 `my_report.py`，在 collect 函数结束后另起一行，顶格追加下面这段。若从这里开始，可以先复制[第 14 章](loop.md)串联项目中的第二版函数和第一行 import。前三个参数分别是数据库文件名、任务编号和 B 的页数，fault 只用来做中断实验。
+
+```python project
+def draft(db, task, b_pages, fault="none"):
+    pages = collect(b_pages)
+    action, body = recovery.save(db, task=task, pages=pages, fault=fault)
+    if body != f"pages={pages}":
+        raise ValueError("inconsistent draft")
+    return action, body
+```
+
+先把代码看成三份交接凭据。collect 返回可信整数 25，save 返回本次动作与实际读出的正文，最后用 `f"pages={pages}"` 把 25 插进字符串，核对数据库里读出的正文。这样即使某条记录标着 done，内容意外变成 pages=99，项目也会停止。检查只是报警，不能自动修复损坏的记录。
+
+**步骤一，复现“保存成功，调用者以为失败”。** 在仓库根目录的终端逐行执行，切勿在编辑器宿主进程中调用带 after 的函数。这里使用一个新库和一个未用过的任务号。第一次调用会直接结束那次 Python 进程，退出码为 22。
+
+```bash
+python -B -c "from my_report import draft; draft('.local/artifacts/practice.sqlite', 'r1', 13, 'after')"
+python -B -c "from my_report import draft; print(draft('.local/artifacts/practice.sqlite', 'r1', 13))"
+```
+
+第二行应该得到 `('reused', 'pages=25')`。如果你故意把第一行的 after 改为 before，请同时把两行的 r1 改为全新的 r2。退出码应成为 21，第二次执行得到 created。这里重新核验了页数，复用的是数据库草稿，没有恢复上一个进程的 Python 调用栈。
+
+**步骤二，找出错误的重试。** 保持 r1，单独把 13 改回 8，尝试保存旧版报告。
+
+```bash
+python -B -c "from my_report import draft; print(draft('.local/artifacts/practice.sqlite', 'r1', 8))"
+```
+
+应当看到 `ValueError: changed input`。不要用覆盖旧行来消除这个报错。如果确实要生成另一个版本，换一个新任务号，例如 r3。若只是网络中断，沿用原来的 r1 和 13。让读者选择编号，实际是在区分“再试一次”和“再做一份”。
+
+**步骤三，审查这个实现能证明什么。** A 在本实验始终是 12，B 改变就会改变合计。若将来两份报告都能变，12+13 和 10+15 会得到相同合计，按页数比对就漏掉了版本变化。接入真实资料时，应把每份资料的稳定编号和版本一起持久化，再确认能否复用。
+
+[继续生成预览](sandbox.md) · [对照项目成品](../report_demo.py)
+
 ## 🟠 进阶篇 · 把业务记录和框架检查点区分开
 
 ### 精读 LangGraph 的存储后端
@@ -269,6 +349,20 @@ if __name__ == "__main__":
 - [put_writes，458 行起](https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L458-L489)另存任务相关的中间写入。它记录的是图执行信息，不能证明某家邮件服务已送达。
 
 若采用 [Temporal 工作流回放](https://github.com/temporalio/sdk-python/blob/0d5b2307c06bba97aa0ddb9e1a42950ceca00062/README.md)，则还要保证同一历史驱动相容的工作流选择，将外部操作放入可跟踪的活动。检查点重建与事件回放各有成本，二者都需要业务侧处理重复请求。
+
+### 源码研究题 · 给检查点画一棵版本树
+
+回到 [LangGraph 431–456 行](https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L431-L456)。把线程编号固定为 t1，命名空间固定为空字符串。下面用简写 c1、c2、c3 演示字段传递，实际标识格式由框架决定。
+
+| 这次传入的配置 | checkpoint 对象的 id | 第 443 行写入的新编号 | 第 444 行写入的父编号 | 返回配置里的编号 |
+| --- | --- | --- | --- | --- |
+| 尚无编号 | c1 | c1 | 空 | c1 |
+| 第一次返回的配置 | c2 | c2 | c1 | c2 |
+| 再次使用第一次返回的配置 | c3 | c3 | c1 | c3 |
+
+亲手画图会发现 c2 与 c3 并列。若想得到 c1 → c2 → c3，第三次必须传第二次返回的配置。检查点编号说明从哪个执行版本继续，本项目的 r1 表示业务上只想要同一份草稿。恢复到历史版本时如果每次都换一个新业务号，仍可能把一份报告发出去两次。
+
+再看 [475–481 行](https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L475-L481)。这里用 all 检查整批写入的通道名，全部满足条件才选 REPLACE，否则选 IGNORE。比较时先看条件的作用范围，再看冲突键。只凭某一行出现 IGNORE 就断言整个系统会自动去重，会漏掉另一条分支。
 
 ### 先判断问题发生在哪一层
 
