@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12｜向量与检索，为什么最长的向量没有排第一？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 从图书馆的两条分类轴开始</a><a href="#s1">🔵 原理篇 · 先确定长度有没有意义</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 用精确索引校验手算</a><a href="#s4">🔴 架构篇 · 什么时候需要更换索引</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" aria-current=page>12　向量与检索</a><a href="stream.html" >13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" >20　压缩与预算</a><a href="adapters.html" >36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a></div></nav></aside>
+    <article><div class="eyebrow">实验 13　/　Vector Search　 ·　 CH.12</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 从图书馆的两条分类轴开始</a><a href="#s1">🔵 原理篇 · 先确定长度有没有意义</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 用精确索引校验手算</a><a href="#s4">🔴 架构篇 · 什么时候需要更换索引</a><a href="#s5">自测、面试与交付</a></details><h1>12｜向量与检索，为什么最长的向量没有排第一？</h1>
+<blockquote>
+<p>你要找和“报告页数”最相关的一份材料。A 的两个特征值是 [3, 4]，B 是 [1, 0]。按点积算，A 得 3 分、B 得 1 分。改用余弦相似度，B 却排第一。到底是哪条规则改变了？</p>
+</blockquote>
+<p>先读 <a href="attention.html">第 11 章</a> 的向量和点积。用 Python 3.10+ 写出一个精确检索器，再选做 FAISS 的索引对照。特征是人工设计的二维数字，不需要下载向量模型。</p>
+<h2 id="s0">🟢 基础篇 · 从图书馆的两条分类轴开始</h2>
+<p>想象一个小型资料库。管理员在每份材料旁边写两个数，第一个表示页数统计相关特征的强度，第二个表示排版相关特征的强度。A 两项都有，B 只有页数特征，C 只有排版特征。现在问“谁的特征比例最像我想找的内容”，答案可能和“谁的页数特征最强”不同。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>在本课里的含义</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>向量 Vector</td>
+<td>按固定次序放置的一组数</td>
+<td>[3, 4]</td>
+</tr>
+<tr>
+<td>维度 Dimension</td>
+<td>每个向量里有多少个分量</td>
+<td>页数、排版共两维</td>
+</tr>
+<tr>
+<td>嵌入 Embedding</td>
+<td>把文本等输入映射到向量空间的表示</td>
+<td>实际系统通常由模型生成</td>
+</tr>
+<tr>
+<td>查询 Query</td>
+<td>用来寻找候选的向量</td>
+<td>[1, 0] 表示只关心第一轴</td>
+</tr>
+<tr>
+<td>近邻 Nearest neighbors</td>
+<td>按指定度量与查询最接近的候选</td>
+<td>要前两项时 k=2</td>
+</tr>
+<tr>
+<td>索引 Index</td>
+<td>保存向量并提供检索操作的结构</td>
+<td>下文用 FAISS 的平面索引验证</td>
+</tr>
+</tbody>
+</table></div>
+<p>真实嵌入可能有数百或数千维，单独一维通常没有管理员手写的明确名称。两套模型即使都输出一样长的列表，也可能把不同含义放在不同方向。查询向量和资料向量必须使用兼容的表示与预处理。</p>
+<h2 id="s1">🔵 原理篇 · 先确定长度有没有意义</h2>
+<p>把 [3, 4] 画成从原点向右 3 格、向上 4 格的箭头。勾股定理给出长度 √(3²+4²)=5。把每个分量除以 5，得到 [0.6, 0.8]，长度变成 1，方向不变。这一步叫 L2 归一化。写成公式，单位向量 u = x ÷ ‖x‖₂。</p>
+<p>点积是对应分量相乘再求和。余弦相似度为两向量的点积除以各自长度的乘积，等价于先把两者都归一化再做点积。对非零向量，理论范围为 −1 到 1。相反方向得到 −1，互相垂直得到 0。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>材料</th>
+<th>原始向量</th>
+<th>单位向量</th>
+<th>与 [1,0] 的原始点积</th>
+<th>余弦相似度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>[3,4]</td>
+<td>[0.6,0.8]</td>
+<td>3</td>
+<td>0.6</td>
+</tr>
+<tr>
+<td>B</td>
+<td>[1,0]</td>
+<td>[1,0]</td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td>C</td>
+<td>[0,2]</td>
+<td>[0,1]</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>B 的方向完全一致，所以余弦第一。把 A 扩大十倍，原始点积从 3 变成 30，余弦仍是 0.6。如果模型训练时把特征强度编码在长度里，随意归一化会丢信息。采用目标模型推荐的距离度量，并用带正确答案的查询验收。</p>
+<h3 id="part1">为什么不能给零向量随手补个分数</h3>
+<p>[0, 0] 的长度为零，方向未定义，除法无法进行。直接给它 0 分，在全是负分的候选里它反而会胜出。这里让程序明确拒绝，调查是原文为空、特征丢失，还是编码器失败。也不能把维数不同的向量直接交给 zip，因为它会在较短的一边结束时静默停止。</p>
+<section id="lab" data-lab="vectors"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>缩放</span><span data-node="1"><i>2</i>打分</span><span data-node="2"><i>3</i>排序</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/vectors.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_vectors.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">[(&#x27;B&#x27;, 1.0), (&#x27;A&#x27;, 0.6), (&#x27;C&#x27;, 0.0)]
+[(&#x27;C&#x27;, 1.0), (&#x27;A&#x27;, 0.8)]
+</code></pre>
+<p>第一轮取全部三项，第二轮改成只看排版轴并取前两项。要单独比较方向的影响，可以把两次 k 都设为 3。分数 0.8 描述当前表示里的方向关系，不是“有 80% 的概率正确”。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–10 行 · 把箭头缩放到单位长度</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">math</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">hypot</span><span class="tok-p">,</span> <span class="tok-n">isfinite</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">unit</span><span class="tok-p">(</span><span class="tok-n">vector</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">vector</span> <span class="tok-ow">or</span> <span class="tok-nb">any</span><span class="tok-p">(</span><span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-p">)</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-nb">int</span><span class="tok-p">,</span> <span class="tok-nb">float</span><span class="tok-p">)</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">isfinite</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-n">vector</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;invalid vector&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">length</span> <span class="tok-o">=</span> <span class="tok-n">hypot</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">vector</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">length</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">isfinite</span><span class="tok-p">(</span><span class="tok-n">length</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;invalid length&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">return</span> <span class="tok-p">[</span><span class="tok-n">x</span> <span class="tok-o">/</span> <span class="tok-n">length</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-n">vector</span><span class="tok-p">]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　hypot 计算欧氏长度，isfinite 排除无穷和非数。</li>
+<li><strong>4–6 行</strong>　约定输入为普通数值列表，检查空序列、布尔值和非有限分量。</li>
+<li><strong>7 行</strong>　星号把向量的分量逐个传给 hypot。例如 hypot(3, 4) 为 5。</li>
+<li><strong>8–9 行</strong>　长度为 0 或不可表示时停止，避免用无效分数污染排序。</li>
+<li><strong>10 行</strong>　列表推导对每一项做同一比例的缩放，保留原始输入。</li>
+</ul>
+<h4>第 13–21 行 · 让每次比较使用同一套坐标</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="13"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">search</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">,</span> <span class="tok-n">documents</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">k</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">k</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;k&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-n">q</span> <span class="tok-o">=</span> <span class="tok-n">unit</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>    <span class="tok-n">scores</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">vector</span> <span class="tok-ow">in</span> <span class="tok-n">documents</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">():</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">if</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">vector</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;dimension&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">v</span> <span class="tok-o">=</span> <span class="tok-n">unit</span><span class="tok-p">(</span><span class="tok-n">vector</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>13–15 行</strong>　documents 是文档编号到向量的字典。只接受正整数 k。</li>
+<li><strong>16–17 行</strong>　查询只需归一化一次，准备空列表保存分数。</li>
+<li><strong>18–20 行</strong>　遍历文档，先核对数量再计算点积。</li>
+<li><strong>21 行</strong>　每份材料也缩放到长度 1。后面会讨论如何避免对同一份材料反复计算。</li>
+</ul>
+<h4>第 22–25 行 · 算分并选择前 k 个</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="22"><span>        <span class="tok-n">similarity</span> <span class="tok-o">=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">*</span> <span class="tok-n">b</span> <span class="tok-k">for</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-nb">zip</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">))</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">scores</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">similarity</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>    <span class="tok-n">scores</span><span class="tok-o">.</span><span class="tok-n">sort</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-o">=</span><span class="tok-k">lambda</span> <span class="tok-n">row</span><span class="tok-p">:</span> <span class="tok-p">(</span><span class="tok-o">-</span><span class="tok-n">row</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-n">row</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">]))</span>
+</span></span><span data-line="25"><span>    <span class="tok-k">return</span> <span class="tok-n">scores</span><span class="tok-p">[:</span><span class="tok-n">k</span><span class="tok-p">]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>22 行</strong>　zip 按维度配对，先乘再把所有乘积相加。</li>
+<li><strong>23 行</strong>　保留文档编号和分数，便于返回后找原文。</li>
+<li><strong>24 行</strong>　排序函数生成一对排序键。负分数让高分排在前面，完全同分时按字符串编号升序。</li>
+<li><strong>25 行</strong>　切片只取前 k 项。若材料不足，本函数只返回实际存在的项。</li>
+</ul>
+<h4>第 28–31 行 · 换一个查询方向</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="28"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="29"><span>    <span class="tok-n">docs</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">],</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;C&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">]}</span>
+</span></span><span data-line="30"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-n">docs</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">))</span>
+</span></span><span data-line="31"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-n">docs</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>28–29 行</strong>　用三份固定材料排除语料变化。</li>
+<li><strong>30 行</strong>　第一轴是页数，观察为什么 B 排在 A 前。</li>
+<li><strong>31 行</strong>　查询旋转到第二轴，C 排到第一位，A 的相似度变为 0.8。</li>
+</ul>
+<h3 id="project">项目练习 · 把一份材料的特征放大十倍</h3>
+<p>在根目录保存为 <code>scale_query.py</code>，运行 <code>python -B scale_query.py</code>。先写下每次原始点积的第一名和余弦的第一名。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.vectors</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">search</span>
+
+<span class="tok-k">for</span> <span class="tok-n">factor</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">10</span><span class="tok-p">):</span>
+    <span class="tok-n">docs</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">3</span> <span class="tok-o">*</span> <span class="tok-n">factor</span><span class="tok-p">,</span> <span class="tok-mi">4</span> <span class="tok-o">*</span> <span class="tok-n">factor</span><span class="tok-p">],</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">]}</span>
+    <span class="tok-n">ranked</span> <span class="tok-o">=</span> <span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-n">docs</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">docs</span><span class="tok-p">[</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">][</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-n">ranked</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-n">ranked</span> <span class="tok-o">==</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mf">1.0</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mf">0.6</span><span class="tok-p">)]</span>
+</code></pre>
+<p>原始点积第一名一直是 A，分数从 3 变为 30。余弦两次都选 B。再把 factor 改成 0，程序应停止并提示 invalid length。不要以删除报错行的方式修复，先确认输入为什么没有任何有效特征。</p>
+<h2 id="s3">🟠 进阶篇 · 用精确索引校验手算</h2>
+<p>打开 <a href="https://github.com/facebookresearch/faiss/blob/189a9d4461233de798c2eb17fb6d354ceda542e6/faiss/IndexFlat.cpp#L26-L42">FAISS 1.10.0 的 IndexFlat::search 第 26–42 行</a>。入口先检查 k 为正，随后根据度量选择内积搜索或平方欧氏距离搜索。内积要大，距离要小。对两个单位向量，展开各维差值平方后得到 ‖u−v‖² = 2 − 2(u·v)。所以在归一化前提下，按平方距离升序与按内积降序可以得到相同顺序。</p>
+<p>在终端执行 <code>python -B -m pdb labs/vectors.py</code>。依次输入 <code>b 24</code>、<code>b 25</code>、<code>c</code>、<code>p scores</code>，查看排序前的 A、B、C。再输入 <code>disable 1</code>、<code>c</code>、<code>p scores</code>，看到排序后的 B、A、C。禁用第一个断点能避免跟进同一行的 lambda 函数。用 <code>q</code> 退出。</p>
+<h3 id="part4">选做实验 · 用 FAISS 复核两次查询</h3>
+<p>在兼容的独立 Python 环境中安装 <code>python -m pip install faiss-cpu==1.10.0 numpy==1.26.4</code>。本次在 Python 3.12 上验证。将下列程序保存为 <code>flat_check.py</code>，执行 <code>python -B flat_check.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">faiss</span>
+<span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">numpy</span><span class="tok-w"> </span><span class="tok-k">as</span><span class="tok-w"> </span><span class="tok-nn">np</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.vectors</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">search</span>
+
+<span class="tok-n">docs</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">],</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;C&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">]}</span>
+<span class="tok-n">names</span> <span class="tok-o">=</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">docs</span><span class="tok-p">)</span>
+<span class="tok-n">x</span> <span class="tok-o">=</span> <span class="tok-n">np</span><span class="tok-o">.</span><span class="tok-n">array</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">docs</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">()),</span> <span class="tok-n">dtype</span><span class="tok-o">=</span><span class="tok-s2">&quot;float32&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">q</span> <span class="tok-o">=</span> <span class="tok-n">np</span><span class="tok-o">.</span><span class="tok-n">array</span><span class="tok-p">([[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">]],</span> <span class="tok-n">dtype</span><span class="tok-o">=</span><span class="tok-s2">&quot;float32&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">faiss</span><span class="tok-o">.</span><span class="tok-n">normalize_L2</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-p">)</span>
+<span class="tok-n">faiss</span><span class="tok-o">.</span><span class="tok-n">normalize_L2</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">)</span>
+<span class="tok-n">index</span> <span class="tok-o">=</span> <span class="tok-n">faiss</span><span class="tok-o">.</span><span class="tok-n">IndexFlatIP</span><span class="tok-p">(</span><span class="tok-mi">2</span><span class="tok-p">)</span>
+<span class="tok-n">index</span><span class="tok-o">.</span><span class="tok-n">add</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-p">)</span>
+<span class="tok-n">scores</span><span class="tok-p">,</span> <span class="tok-n">ids</span> <span class="tok-o">=</span> <span class="tok-n">index</span><span class="tok-o">.</span><span class="tok-n">search</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">)</span>
+<span class="tok-k">for</span> <span class="tok-n">row</span><span class="tok-p">,</span> <span class="tok-n">query</span> <span class="tok-ow">in</span> <span class="tok-nb">enumerate</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-o">.</span><span class="tok-n">tolist</span><span class="tok-p">()):</span>
+    <span class="tok-n">expected</span> <span class="tok-o">=</span> <span class="tok-n">search</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">,</span> <span class="tok-n">docs</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">)</span>
+    <span class="tok-n">ranked</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">names</span><span class="tok-p">[</span><span class="tok-n">j</span><span class="tok-p">]</span> <span class="tok-k">for</span> <span class="tok-n">j</span> <span class="tok-ow">in</span> <span class="tok-n">ids</span><span class="tok-p">[</span><span class="tok-n">row</span><span class="tok-p">]]</span>
+    <span class="tok-k">assert</span> <span class="tok-n">ranked</span> <span class="tok-o">==</span> <span class="tok-p">[</span><span class="tok-n">key</span> <span class="tok-k">for</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">_</span> <span class="tok-ow">in</span> <span class="tok-n">expected</span><span class="tok-p">]</span>
+    <span class="tok-k">assert</span> <span class="tok-n">np</span><span class="tok-o">.</span><span class="tok-n">allclose</span><span class="tok-p">(</span><span class="tok-n">scores</span><span class="tok-p">[</span><span class="tok-n">row</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-n">s</span> <span class="tok-k">for</span> <span class="tok-n">_</span><span class="tok-p">,</span> <span class="tok-n">s</span> <span class="tok-ow">in</span> <span class="tok-n">expected</span><span class="tok-p">],</span> <span class="tok-n">atol</span><span class="tok-o">=</span><span class="tok-mf">1e-6</span><span class="tok-p">,</span> <span class="tok-n">rtol</span><span class="tok-o">=</span><span class="tok-mi">0</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">ranked</span><span class="tok-p">)</span>
+</code></pre>
+<p>x 的三行是三份资料，q 的两行是两次查询。normalize_L2 就地修改数组，IndexFlatIP(2) 接受二维向量。索引返回的是插入时的行号，必须通过 names 找回资料编号。应打印 B、A、C 和 C、A、B。单精度结果可能有微小误差，所以逐项允许百万分之一的绝对误差。样本没有同分，也没有要求库自动处理零向量。</p>
+<h2 id="s4">🔴 架构篇 · 什么时候需要更换索引</h2>
+<p>设有 N 份资料，每个向量 d 维。逐一打分大约需要 N × d 次分量乘法，教学程序还会对全部 N 项排序。稳定资料可以在入库时归一化，查询端只处理新向量。若只要很少的 k，可以维护有限候选，减少完整排序的开销。</p>
+<p>假设一百万个向量，每个 768 维，每维 4 字节。原始向量约占 3,072,000,000 字节，即 3.072 GB，约 2.86 GiB，尚未计入编号、索引结构和原文。若精确扫描太慢，可以评估近似近邻，代价是部分真正的近邻可能被漏掉。先保留精确检索做参照，记录同一批查询下前 k 个结果的重合比例、尾部延迟和内存。</p>
+<p>在 PA 系统里，先限制允许访问的资料范围，并在取回原文时再次检查版本和权限。返回编号、来源和分数，然后交给 <a href="assembly.html">第 19 章</a> 组装。更换向量模型时分开建索引，若关键材料召回下降，可以切回旧模型与旧索引的配套版本。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　点积和余弦相似度分别受长度怎样的影响？</li>
+<li><strong>L2</strong>　查询 [0,1] 时三份材料的余弦排序和分数是什么？</li>
+<li><strong>L3</strong>　写出两个方向相同、长度不同的向量，验证归一化结果相同。</li>
+<li><strong>L4</strong>　为什么遇到零向量时不能简单把得分设成零？</li>
+<li><strong>L5</strong>　要上线一个近似索引，你会用什么参照和指标判断是否值得？</li>
+</ul>
+<p><a href="vectors-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">math</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">hypot</span><span class="tok-p">,</span> <span class="tok-n">isfinite</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">unit</span><span class="tok-p">(</span><span class="tok-n">vector</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">vector</span> <span class="tok-ow">or</span> <span class="tok-nb">any</span><span class="tok-p">(</span><span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-p">)</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-nb">int</span><span class="tok-p">,</span> <span class="tok-nb">float</span><span class="tok-p">)</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">isfinite</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-n">vector</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;invalid vector&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">length</span> <span class="tok-o">=</span> <span class="tok-n">hypot</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">vector</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">length</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">isfinite</span><span class="tok-p">(</span><span class="tok-n">length</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;invalid length&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">return</span> <span class="tok-p">[</span><span class="tok-n">x</span> <span class="tok-o">/</span> <span class="tok-n">length</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-n">vector</span><span class="tok-p">]</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">search</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">,</span> <span class="tok-n">documents</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">k</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">k</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;k&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-n">q</span> <span class="tok-o">=</span> <span class="tok-n">unit</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>    <span class="tok-n">scores</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">vector</span> <span class="tok-ow">in</span> <span class="tok-n">documents</span><span class="tok-o">.</span><span class="tok-n">items</span><span class="tok-p">():</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">if</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">vector</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;dimension&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">v</span> <span class="tok-o">=</span> <span class="tok-n">unit</span><span class="tok-p">(</span><span class="tok-n">vector</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">similarity</span> <span class="tok-o">=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">*</span> <span class="tok-n">b</span> <span class="tok-k">for</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-ow">in</span> <span class="tok-nb">zip</span><span class="tok-p">(</span><span class="tok-n">q</span><span class="tok-p">,</span> <span class="tok-n">v</span><span class="tok-p">))</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">scores</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">similarity</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>    <span class="tok-n">scores</span><span class="tok-o">.</span><span class="tok-n">sort</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-o">=</span><span class="tok-k">lambda</span> <span class="tok-n">row</span><span class="tok-p">:</span> <span class="tok-p">(</span><span class="tok-o">-</span><span class="tok-n">row</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-n">row</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">]))</span>
+</span></span><span data-line="25"><span>    <span class="tok-k">return</span> <span class="tok-n">scores</span><span class="tok-p">[:</span><span class="tok-n">k</span><span class="tok-p">]</span>
+</span></span><span data-line="26"><span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="29"><span>    <span class="tok-n">docs</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">],</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;C&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">]}</span>
+</span></span><span data-line="30"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-n">docs</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">))</span>
+</span></span><span data-line="31"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-n">docs</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.vectors</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">unit</span><span class="tok-p">,</span> <span class="tok-n">search</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">VectorTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">docs</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">],</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;C&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">]}</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_rank</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">docs</span><span class="tok-p">),</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mf">1.0</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mf">0.6</span><span class="tok-p">)])</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">docs</span><span class="tok-p">),</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-mf">1.0</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mf">0.8</span><span class="tok-p">)])</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_scaling</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">unit</span><span class="tok-p">([</span><span class="tok-mi">3</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">]),</span> <span class="tok-n">unit</span><span class="tok-p">([</span><span class="tok-mi">30</span><span class="tok-p">,</span> <span class="tok-mi">40</span><span class="tok-p">]))</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">docs</span><span class="tok-p">),</span> <span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">7</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">docs</span><span class="tok-p">))</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_tie</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-p">{</span><span class="tok-s2">&quot;Z&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">2</span><span class="tok-p">],</span> <span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-s2">&quot;N&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">]},</span> <span class="tok-mi">5</span><span class="tok-p">),</span>
+</span></span><span data-line="19"><span>                         <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mf">1.0</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;Z&quot;</span><span class="tok-p">,</span> <span class="tok-mf">1.0</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;N&quot;</span><span class="tok-p">,</span> <span class="tok-o">-</span><span class="tok-mf">1.0</span><span class="tok-p">)])</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_invalid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">for</span> <span class="tok-n">vector</span> <span class="tok-ow">in</span> <span class="tok-p">([],</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-nb">float</span><span class="tok-p">(</span><span class="tok-s2">&quot;inf&quot;</span><span class="tok-p">)],</span> <span class="tok-p">[</span><span class="tok-kc">True</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-nb">float</span><span class="tok-p">(</span><span class="tok-s2">&quot;nan&quot;</span><span class="tok-p">)]):</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>                <span class="tok-n">unit</span><span class="tok-p">(</span><span class="tok-n">vector</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>            <span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">{</span><span class="tok-s2">&quot;X&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">]})</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_dimensions</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;dimension&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="30"><span>            <span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-p">{</span><span class="tok-s2">&quot;X&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">]})</span>
+</span></span><span data-line="31"><span>
+</span></span><span data-line="32"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_count</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-p">{}),</span> <span class="tok-p">[])</span>
+</span></span><span data-line="34"><span>        <span class="tok-k">for</span> <span class="tok-n">k</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">):</span>
+</span></span><span data-line="35"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="36"><span>                <span class="tok-n">search</span><span class="tok-p">([</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">docs</span><span class="tok-p">,</span> <span class="tok-n">k</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="stream.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

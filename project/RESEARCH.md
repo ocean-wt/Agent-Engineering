@@ -79,3 +79,16 @@
 | 18 | [Temporal Python SDK 的重放入口](https://github.com/temporalio/sdk-python/blob/0d5b2307c06bba97aa0ddb9e1a42950ceca00062/temporalio/worker/_replayer.py#L126-L152) 区分历史输入、重放结果和失败处理 | JSON 日志重放，模拟外部查账结论，未启动 Temporal 服务 |
 | 35 | [MCP Python SDK 1.12.4 的 ToolManager](https://github.com/modelcontextprotocol/python-sdk/blob/ef4e167c1a677d7a6064383bf21b675e0e3d6417/src/mcp/server/fastmcp/tools/tool_manager.py#L37-L83) 展示注册、重名处理、发现和调用链 | 本地双版本工具目录，核对拒绝条件与实际调用次数，未进行 MCP 协议互通测试 |
 | 51 | [Firecracker 1.12.0 的启动入口](https://github.com/firecracker-microvm/firecracker/blob/15e7490687368f20b572fe045fe377df3df54f32/src/vmm/src/builder.rs#L353-L366) 分开构建与恢复 vCPU，应用就绪还需单独探测 | 用假设时长计算依赖图，不代表 Firecracker 性能实测 |
+
+## Phase 5 第五批 · 检索、生成与上下文工程
+
+在 GitHub 检索 FAISS、llama.cpp、smolagents、tiktoken、Ollama 和 OpenSandbox。优先复用可以本机独立核对的检索和分词组件。需要模型服务或沙箱运行时的部分，通过固定版本源码解释接口语义，再用可控样本重放故障。
+
+| 章节 | 固定源码与选择依据 | 验证范围 |
+| --- | --- | --- |
+| 12 | [FAISS 1.10.0 的 IndexFlat 搜索](https://github.com/facebookresearch/faiss/blob/189a9d4461233de798c2eb17fb6d354ceda542e6/faiss/IndexFlat.cpp#L26-L42) 能对比内积与平方距离分支，适合建立精确排序参照 | faiss-cpu 1.10.0 和 NumPy 1.26.4 验证两条人工查询的前三个编号及分数，不涉及训练嵌入模型 |
+| 13 | [llama.cpp 的聊天流终止块](https://github.com/ggml-org/llama.cpp/blob/2836c22f36f803f83b7bf6804f52f3d8ace96562/tools/server/server-task.cpp#L603-L635) 区分内容增量、长度截断与其他停止原因 | 用简化 JSON 行协议回放任意字节切分、终止消息缺失与格式错误，时间为模拟值 |
+| 19 | [smolagents 的消息组装](https://github.com/huggingface/smolagents/blob/e31bf18292d54d7708759a6b026f88f7cf06b6cc/src/smolagents/agents.py#L760-L772) 展示系统提示和各记忆步骤怎样进入列表 | 用内部消息记录保留规则、任务和证据来源，检查遗漏与重复标识 |
+| 20 | [tiktoken 0.12.0 的普通文本编码](https://github.com/openai/tiktoken/blob/97e49cbadd500b5cc9dbb51a486f0b42e6701bee/tiktoken/core.py#L63-L77) 适合对比字符预算和模型分词预算 | 用 cl100k_base 复算原文、最近优先和先保约束三份文字，不含聊天模板 |
+| 36 | [Ollama 0.6.5 的 GenerateResponse](https://github.com/ollama/ollama/blob/0f3f9e353df96d4cfc40ac19114c782a57fe30f5/api/types.go#L440-L461) 与 [ChatResponse](https://github.com/ollama/ollama/blob/0f3f9e353df96d4cfc40ac19114c782a57fe30f5/api/types.go#L190-L208) 有不同正文字段 | 模拟源与本地构造的 generate 字典对齐，未运行 Ollama 或调用云端模型 |
+| 52 | [OpenSandbox 同步池](https://github.com/opensandbox-group/OpenSandbox/blob/7dcae998717577737933d923568f128adea4dc2e/sdks/sandbox/python/src/opensandbox/sync/pool.py#L265-L316) 展示生命周期与空闲领取检查，[空池分支](https://github.com/opensandbox-group/OpenSandbox/blob/7dcae998717577737933d923568f128adea4dc2e/sdks/sandbox/python/src/opensandbox/sync/pool.py#L463-L486) 展示创建或报错的取舍 | 用独立字典模拟基线复制和一次性发放，未验证容器清理、快照恢复与实际冷暖延迟 |

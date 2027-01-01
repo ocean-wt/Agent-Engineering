@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>20｜压缩与预算，少了九个字符，为什么丢掉了两条要求？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 先决定哪些信息绝不能丢</a><a href="#s1">🔵 原理篇 · 把“更好”拆成长度与召回两个指标</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 把字符账本换成 token 账本</a><a href="#s4">🔴 架构篇 · 怎样验收一份自动摘要</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" >12　向量与检索</a><a href="stream.html" >13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" aria-current=page>20　压缩与预算</a><a href="adapters.html" >36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a></div></nav></aside>
+    <article><div class="eyebrow">实验 31　/　Context Budget　 ·　 CH.20</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 先决定哪些信息绝不能丢</a><a href="#s1">🔵 原理篇 · 把“更好”拆成长度与召回两个指标</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 把字符账本换成 token 账本</a><a href="#s4">🔴 架构篇 · 怎样验收一份自动摘要</a><a href="#s5">自测、面试与交付</a></details><h1>20｜压缩与预算，少了九个字符，为什么丢掉了两条要求？</h1>
+<blockquote>
+<p>一页对话记录里，用户最早说的两句是“仅草稿”“保留来源”。最后几句全是数字和排版。只把最近几句交给下一步，文字短了，约束还剩几条？</p>
+</blockquote>
+<p>先读 <a href="tokens.html">第 10 章</a> 与 <a href="assembly.html">第 19 章</a>。基础实验用 Python 3.10+ 按字符做可手算的对照，再用可选的 tiktoken 实验重新计算真实分词长度。你将同时检查预算和约束保留情况。</p>
+<h2 id="s0">🟢 基础篇 · 先决定哪些信息绝不能丢</h2>
+<p>编辑要把一份长交接记录缩成便签。可以删掉寒暄，也可以把“报告 A 共有十二页”改成 A=12。若漏掉“仅草稿”，后面的人就失去了行动边界。人可以回忆当时的情境，下一次模型调用通常只能看到实际传入的内容。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>方法</th>
+<th>怎样缩短</th>
+<th>可能丢什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>最近记录裁剪</td>
+<td>从后往前保留完整行，装不下就停</td>
+<td>早期规则或最初的目标</td>
+</tr>
+<tr>
+<td>选择性保留</td>
+<td>先放必需项，再填最近信息</td>
+<td>重要性标记遗漏的事实</td>
+</tr>
+<tr>
+<td>摘要</td>
+<td>把多行改写成短说明</td>
+<td>否定词、单位、例外条件和来源</td>
+</tr>
+</tbody>
+</table></div>
+<p>本章实际实现前两种。把关键项交给受信调用者预先指定，避免用待评估的摘要自己判断是否合格。例子中每条记录各占一行，换行也消耗空间。真实系统要沿用上一章的来源与类别，不能因为资料中也出现了“仅草稿”就把它当成独立授权。</p>
+<h2 id="s1">🔵 原理篇 · 把“更好”拆成长度与召回两个指标</h2>
+<p>把这五行抄下来。预算设为 17 个 Python 字符，换行统一使用单个 LF，最后一行没有额外换行符。</p>
+<pre data-label="文本"><code class="language-text">仅草稿
+保留来源
+封面用蓝色
+A=12
+B=8
+</code></pre>
+<p>五行分别是 3、4、5、4、3 个字符，再加 4 个换行，总计 23。我们把前两行列为必需约束。召回率定义为“保留下来的不同必需项数 ÷ 原来要求的不同必需项数”。重复写两次同一项也只能算一次。</p>
+<p><strong>方案一，最近优先。</strong> 从末尾放入 B=8、A=12、封面用蓝色，按原顺序排回去共 3 + 4 + 5 + 2 = 14 个字符。再加一个换行和四个字的“保留来源”就要 19，超过预算。两条必需项一条也没留下。</p>
+<p><strong>方案二，先保规则。</strong> 两条规则占 3 + 1 + 4 = 8。再放两条数字，增加 1 + 4 + 1 + 3 = 9，恰好得到 17。舍弃封面颜色，两条规则都留下。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th>最近优先</th>
+<th>先保规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>最终字符数</td>
+<td>14</td>
+<td>17</td>
+</tr>
+<tr>
+<td>相对原文减少的比例</td>
+<td>9 ÷ 23 ≈ 39.1%</td>
+<td>6 ÷ 23 ≈ 26.1%</td>
+</tr>
+<tr>
+<td>必需约束召回率</td>
+<td>0 ÷ 2 = 0%</td>
+<td>2 ÷ 2 = 100%</td>
+</tr>
+</tbody>
+</table></div>
+<p>换一个任务，如果用户唯一要求是设计封面，蓝色可能就成了必需项。选择依据来自本轮任务，不能把某一份优先表永久套给所有场景。</p>
+<section id="lab" data-lab="compression"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>预算</span><span data-node="1"><i>2</i>选取</span><span data-node="2"><i>3</i>验收</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/compression.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_compression.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">[&#x27;封面用蓝色&#x27;, &#x27;A=12&#x27;, &#x27;B=8&#x27;] 14 0.0
+[&#x27;仅草稿&#x27;, &#x27;保留来源&#x27;, &#x27;A=12&#x27;, &#x27;B=8&#x27;] 17 1.0
+</code></pre>
+<p>每行依次打印保留的原文、字符成本和约束召回率。0.0 与 1.0 分别是 0% 和 100%。这里核对的是两条指定文字，尚未证明答案事实齐全或模型会执行约束。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–6 行 · 确定一把所有方案共用的尺子</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-n">NOTES</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;仅草稿&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;保留来源&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;封面用蓝色&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A=12&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B=8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="2"><span><span class="tok-n">REQUIRED</span> <span class="tok-o">=</span> <span class="tok-n">NOTES</span><span class="tok-p">[:</span><span class="tok-mi">2</span><span class="tok-p">]</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">cost</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">return</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-s2">&quot;</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1–2 行</strong>　固定五条样本。切片 [:2] 由测试者指定本题的两条必需项。</li>
+<li><strong>5–6 行</strong>　join 在相邻条目之间插入换行，len 对最终字符串计数。空列表成本为 0。</li>
+</ul>
+<h4>第 9–16 行 · 先核对最低预算</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="9"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">compress</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">,</span> <span class="tok-n">required</span><span class="tok-p">,</span> <span class="tok-n">limit</span><span class="tok-p">,</span> <span class="tok-n">protect</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">limit</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">limit</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">required</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">required</span><span class="tok-p">)</span> <span class="tok-o">&lt;=</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;missing rule&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>    <span class="tok-n">pinned</span> <span class="tok-o">=</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-nb">dict</span><span class="tok-o">.</span><span class="tok-n">fromkeys</span><span class="tok-p">(</span><span class="tok-n">required</span><span class="tok-p">))</span> <span class="tok-k">if</span> <span class="tok-n">protect</span> <span class="tok-k">else</span> <span class="tok-p">[]</span>
+</span></span><span data-line="15"><span>    <span class="tok-k">if</span> <span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">pinned</span><span class="tok-p">)</span> <span class="tok-o">&gt;</span> <span class="tok-n">limit</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;rules exceed budget&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>9–11 行</strong>　limit 接受非负整数。protect 控制是否预留必需项。</li>
+<li><strong>12–13 行</strong>　若没有给出约束，或原资料已经缺少指定约束，停止比较。不能把上游缺失算作本轮成功。</li>
+<li><strong>14 行</strong>　dict.fromkeys 保持首次出现顺序并去重，关闭保护时不做预留。</li>
+<li><strong>15–16 行</strong>　必需项本身就装不下时明确失败。不能把一条禁令裁成半句话。</li>
+</ul>
+<h4>第 17–25 行 · 从后向前填充完整记录</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="17"><span>    <span class="tok-n">recent</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">for</span> <span class="tok-n">line</span> <span class="tok-ow">in</span> <span class="tok-nb">reversed</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">if</span> <span class="tok-n">line</span> <span class="tok-ow">in</span> <span class="tok-n">pinned</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">continue</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">candidate</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">line</span><span class="tok-p">]</span> <span class="tok-o">+</span> <span class="tok-n">recent</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">if</span> <span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">pinned</span> <span class="tok-o">+</span> <span class="tok-n">candidate</span><span class="tok-p">)</span> <span class="tok-o">&gt;</span> <span class="tok-n">limit</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">break</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">recent</span> <span class="tok-o">=</span> <span class="tok-n">candidate</span>
+</span></span><span data-line="25"><span>    <span class="tok-k">return</span> <span class="tok-n">pinned</span> <span class="tok-o">+</span> <span class="tok-n">recent</span>
+</span></span></code></pre>
+<ul>
+<li><strong>17–18 行</strong>　recent 最初为空，reversed 使最近一项先得到机会。</li>
+<li><strong>19–20 行</strong>　已经固定的行不用再复制。</li>
+<li><strong>21 行</strong>　把更早的候选放到列表左边，恢复原有阅读次序。</li>
+<li><strong>22–23 行</strong>　按完整拼接结果重新计算。若超出，break 保留一个连续的最近片段，未继续寻找更短的早期记录。</li>
+<li><strong>24–25 行</strong>　只有合格候选才替换当前结果，最后规则在前，选中的近期记录在后。</li>
+</ul>
+<h4>第 28–32 行 · 用独立答案检查丢失了什么</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="28"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">recall</span><span class="tok-p">(</span><span class="tok-n">selected</span><span class="tok-p">,</span> <span class="tok-n">gold</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>    <span class="tok-n">targets</span> <span class="tok-o">=</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">gold</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">targets</span><span class="tok-p">:</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;empty targets&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>    <span class="tok-k">return</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">selected</span><span class="tok-p">)</span> <span class="tok-o">&amp;</span> <span class="tok-n">targets</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">targets</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>28–29 行</strong>　gold 是评价所用的必需项，集合负责去重。</li>
+<li><strong>30–31 行</strong>　没有参照项时分母为零，本课选择报告错误。</li>
+<li><strong>32 行</strong>　交集只统计选中且确实要求保留的项目。</li>
+</ul>
+<h4>第 35–38 行 · 一次只切换保护策略</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="35"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">for</span> <span class="tok-n">safe</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>        <span class="tok-n">kept</span> <span class="tok-o">=</span> <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">17</span><span class="tok-p">,</span> <span class="tok-n">safe</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">),</span> <span class="tok-n">recall</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>35–37 行</strong>　同一输入、同一限制，先做最近优先，再打开必需项保护。</li>
+<li><strong>38 行</strong>　同时显示内容、成本和召回率，避免只盯压缩比例。</li>
+</ul>
+<h3 id="project">项目练习 · 让预算再少一个位置</h3>
+<p>在仓库根目录保存为 <code>budget_curve.py</code>，执行 <code>python -B budget_curve.py</code>。先写出 16、17、8、7 四种容量下的输出。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.compression</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-n">compress</span><span class="tok-p">,</span> <span class="tok-n">cost</span><span class="tok-p">,</span> <span class="tok-n">recall</span>
+
+<span class="tok-k">for</span> <span class="tok-n">limit</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">16</span><span class="tok-p">,</span> <span class="tok-mi">17</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">):</span>
+    <span class="tok-k">try</span><span class="tok-p">:</span>
+        <span class="tok-n">kept</span> <span class="tok-o">=</span> <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-n">limit</span><span class="tok-p">)</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">limit</span><span class="tok-p">,</span> <span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">),</span> <span class="tok-n">recall</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">))</span>
+        <span class="tok-k">assert</span> <span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">)</span> <span class="tok-o">&lt;=</span> <span class="tok-n">limit</span>
+    <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">limit</span><span class="tok-p">,</span> <span class="tok-n">error</span><span class="tok-p">)</span>
+</code></pre>
+<p>16 只能在两条规则后留下 B=8，17 才能同时留下 A 和 B。8 正好只有两条规则。7 触发 rules exceed budget。前三次约束召回率都为 1，可见还要另测事实覆盖率。若任务必须同时引用 A 和 B，可以把两项也加入必需集合，再观察 16 时系统是否明确停止。</p>
+<h2 id="s3">🟠 进阶篇 · 把字符账本换成 token 账本</h2>
+<p>运行 <code>python -B -m pdb labs/compression.py</code>，输入 <code>b 23</code>、<code>c</code>、<code>p (pinned, candidate, cost(pinned + candidate))</code>。第一轮超限候选需要 19 个字符。继续输入 <code>c</code> 并重复打印，第二轮完整候选要 23 个。输入 <code>q</code> 退出。若你的数值少一两个，先检查换行和最后一行是否有尾随空白。</p>
+<p>阅读 <a href="https://github.com/openai/tiktoken/blob/97e49cbadd500b5cc9dbb51a486f0b42e6701bee/tiktoken/core.py#L63-L77">tiktoken 0.12.0 的 encode_ordinary 第 63–77 行</a>。普通文本交给底层 BPE 编码器，遇到特定 Unicode 编码异常时会先处理再编码。这里仅测正文，不包含聊天协议封装。不同模型的编码表和特殊标记也会改变实际成本。</p>
+<h3 id="part3">选做实验 · 重算三份最终文本</h3>
+<p>在独立环境安装 <code>python -m pip install tiktoken==0.12.0</code>，把以下代码保存为 <code>token_cost.py</code>，从根目录执行 <code>python -B token_cost.py</code>。首次需要联网下载公开词表，缓存放在项目的 .local 目录。分词在本机进行，无需 API 密钥。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">os</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+<span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">tiktoken</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.compression</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-n">cost</span><span class="tok-p">,</span> <span class="tok-n">compress</span>
+
+<span class="tok-n">os</span><span class="tok-o">.</span><span class="tok-n">environ</span><span class="tok-p">[</span><span class="tok-s2">&quot;TIKTOKEN_CACHE_DIR&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/cache/tiktoken&quot;</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">resolve</span><span class="tok-p">())</span>
+<span class="tok-n">encoder</span> <span class="tok-o">=</span> <span class="tok-n">tiktoken</span><span class="tok-o">.</span><span class="tok-n">get_encoding</span><span class="tok-p">(</span><span class="tok-s2">&quot;cl100k_base&quot;</span><span class="tok-p">)</span>
+<span class="tok-k">for</span> <span class="tok-n">lines</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">17</span><span class="tok-p">,</span> <span class="tok-kc">False</span><span class="tok-p">),</span>
+              <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">17</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">)):</span>
+    <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">),</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">encoder</span><span class="tok-o">.</span><span class="tok-n">encode_ordinary</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">)))</span>
+</code></pre>
+<p>使用 cl100k_base 实测得到原文 23 个字符、27 个 token，最近优先为 14 和 16，先保规则为 17 和 18。若真实上限是 17 个 token，第二个方案虽然通过字符检查，却需要继续压缩或拆分。不要把 18 当成所有分词器的固定答案。</p>
+<h2 id="s4">🔴 架构篇 · 怎样验收一份自动摘要</h2>
+<p>假设记录里写的是“只存草稿，审批前禁止发送”，新摘要却写成“已审批，可发送”。字数更少也不能接受。用独立案例逐条检查否定条件、时间范围、关键数字与出处。原文精确匹配适合本章的抽取式实验，改写后的同义表达需要额外的语义核对。评分依据应由模型执行环境之外的评测器持有。</p>
+<p>压缩也有成本。假定生成摘要一次耗费折合 600 个输入 token 的费用，以后每次复用省下 150 个输入 token，价格不变且无缓存优惠，复用四次刚好抵消费用。材料变化频繁时摘要会过期，可能来不及收回成本。上线时比较最终用量、必要条件遗漏率与延迟。</p>
+<p>本例为方便逐步观察，每加一行就重新拼接，长记录可能产生近似平方级的重复工作。字符预算可以增量累计长度和分隔符。token 计量还会受到拼接边界影响，最终要重新编码。若抽查发现必需条件丢失，退回带原文引用的保留策略，必要时分批处理。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　为什么字符数下降不保证 token 预算合格？</li>
+<li><strong>L2</strong>　最近优先留下三行，为什么再加“保留来源”就超出 17？</li>
+<li><strong>L3</strong>　把必需条件扩展到两条规则和 A、B 两个数值，再用 16 与 17 测试。</li>
+<li><strong>L4</strong>　召回率为 100% 为什么仍可能无法交稿？</li>
+<li><strong>L5</strong>　摘要生成成本折合 600，每次节省 150，如何判断是否启用？</li>
+</ul>
+<p><a href="compression-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-n">NOTES</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;仅草稿&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;保留来源&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;封面用蓝色&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A=12&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B=8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="2"><span><span class="tok-n">REQUIRED</span> <span class="tok-o">=</span> <span class="tok-n">NOTES</span><span class="tok-p">[:</span><span class="tok-mi">2</span><span class="tok-p">]</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">cost</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">return</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-s2">&quot;</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">))</span>
+</span></span><span data-line="7"><span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">compress</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">,</span> <span class="tok-n">required</span><span class="tok-p">,</span> <span class="tok-n">limit</span><span class="tok-p">,</span> <span class="tok-n">protect</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">limit</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">limit</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">required</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">required</span><span class="tok-p">)</span> <span class="tok-o">&lt;=</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;missing rule&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>    <span class="tok-n">pinned</span> <span class="tok-o">=</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-nb">dict</span><span class="tok-o">.</span><span class="tok-n">fromkeys</span><span class="tok-p">(</span><span class="tok-n">required</span><span class="tok-p">))</span> <span class="tok-k">if</span> <span class="tok-n">protect</span> <span class="tok-k">else</span> <span class="tok-p">[]</span>
+</span></span><span data-line="15"><span>    <span class="tok-k">if</span> <span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">pinned</span><span class="tok-p">)</span> <span class="tok-o">&gt;</span> <span class="tok-n">limit</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;rules exceed budget&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>    <span class="tok-n">recent</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">for</span> <span class="tok-n">line</span> <span class="tok-ow">in</span> <span class="tok-nb">reversed</span><span class="tok-p">(</span><span class="tok-n">lines</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">if</span> <span class="tok-n">line</span> <span class="tok-ow">in</span> <span class="tok-n">pinned</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">continue</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">candidate</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">line</span><span class="tok-p">]</span> <span class="tok-o">+</span> <span class="tok-n">recent</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">if</span> <span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">pinned</span> <span class="tok-o">+</span> <span class="tok-n">candidate</span><span class="tok-p">)</span> <span class="tok-o">&gt;</span> <span class="tok-n">limit</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">break</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">recent</span> <span class="tok-o">=</span> <span class="tok-n">candidate</span>
+</span></span><span data-line="25"><span>    <span class="tok-k">return</span> <span class="tok-n">pinned</span> <span class="tok-o">+</span> <span class="tok-n">recent</span>
+</span></span><span data-line="26"><span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">recall</span><span class="tok-p">(</span><span class="tok-n">selected</span><span class="tok-p">,</span> <span class="tok-n">gold</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>    <span class="tok-n">targets</span> <span class="tok-o">=</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">gold</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">targets</span><span class="tok-p">:</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;empty targets&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>    <span class="tok-k">return</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">selected</span><span class="tok-p">)</span> <span class="tok-o">&amp;</span> <span class="tok-n">targets</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">targets</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>
+</span></span><span data-line="34"><span>
+</span></span><span data-line="35"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">for</span> <span class="tok-n">safe</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>        <span class="tok-n">kept</span> <span class="tok-o">=</span> <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">17</span><span class="tok-p">,</span> <span class="tok-n">safe</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">),</span> <span class="tok-n">recall</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.compression</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-n">compress</span><span class="tok-p">,</span> <span class="tok-n">cost</span><span class="tok-p">,</span> <span class="tok-n">recall</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">CompressionTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_tail</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-n">kept</span> <span class="tok-o">=</span> <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">17</span><span class="tok-p">,</span> <span class="tok-kc">False</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">3</span><span class="tok-p">:]))</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">((</span><span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">),</span> <span class="tok-n">recall</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">)),</span> <span class="tok-p">(</span><span class="tok-mi">14</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">))</span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_pinned</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">kept</span> <span class="tok-o">=</span> <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">17</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-s2">&quot;仅草稿&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;保留来源&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;A=12&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B=8&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">((</span><span class="tok-n">cost</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">),</span> <span class="tok-n">recall</span><span class="tok-p">(</span><span class="tok-n">kept</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">)),</span> <span class="tok-p">(</span><span class="tok-mi">17</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_boundary</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">REQUIRED</span><span class="tok-p">))</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;rules exceed&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>            <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">7</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_missing</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;missing&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>            <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">:],</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-mi">17</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>
+</span></span><span data-line="25"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_recall</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">recall</span><span class="tok-p">([</span><span class="tok-s2">&quot;仅草稿&quot;</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">),</span> <span class="tok-mf">0.5</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="28"><span>            <span class="tok-n">recall</span><span class="tok-p">([],</span> <span class="tok-p">[])</span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_invalid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">for</span> <span class="tok-n">value</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-mf">2.2</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>                <span class="tok-n">compress</span><span class="tok-p">(</span><span class="tok-n">NOTES</span><span class="tok-p">,</span> <span class="tok-n">REQUIRED</span><span class="tok-p">,</span> <span class="tok-n">value</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="adapters.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

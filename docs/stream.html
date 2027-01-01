@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>13｜模型推理与接口，看到“共20页”就算生成完了吗？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 一条回复经过了哪些步骤</a><a href="#s1">🔵 原理篇 · 分清字节边界、消息边界和任务边界</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 真实服务怎样表达增量与结束原因</a><a href="#s4">🔴 架构篇 · 用首字、完成和业务核验三组信号排错</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" >12　向量与检索</a><a href="stream.html" aria-current=page>13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" >20　压缩与预算</a><a href="adapters.html" >36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a></div></nav></aside>
+    <article><div class="eyebrow">实验 14　/　Streaming　 ·　 CH.13</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 一条回复经过了哪些步骤</a><a href="#s1">🔵 原理篇 · 分清字节边界、消息边界和任务边界</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 真实服务怎样表达增量与结束原因</a><a href="#s4">🔴 架构篇 · 用首字、完成和业务核验三组信号排错</a><a href="#s5">自测、面试与交付</a></details><h1>13｜模型推理与接口，看到“共20页”就算生成完了吗？</h1>
+<blockquote>
+<p>两次请求都在屏幕上显示了“共20页”。第一次服务正常结束，第二次最后一条消息丢了。用户看到的字一模一样，系统应该打上同一个完成标记吗？</p>
+</blockquote>
+<p>先读 <a href="http_api.html">第 06 章</a>、<a href="tokens.html">第 10 章</a> 和 <a href="attention.html">第 11 章</a>。用 Python 3.10+ 回放一条被切成四块的模拟响应，检查汉字拆分、首次文字到达、长度截断和断流。时间来自样本，实验不加载语言模型。</p>
+<h2 id="s0">🟢 基础篇 · 一条回复经过了哪些步骤</h2>
+<p>想象听写员边听边发简讯。收到一小段声音、听清第一个字、写完整句话、收到对方确认讲完，是四件不同的事。模型推理还多了一层切分，内部生成的 token、网络传输的字节块和读者看见的文字不一定同时到达。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>在哪里发生</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>推理 Inference</td>
+<td>模型运行时</td>
+<td>用已有参数计算当前输入下的输出</td>
+</tr>
+<tr>
+<td>预填充 Prefill</td>
+<td>处理提示词时</td>
+<td>计算输入序列表示、准备可复用的键和值，并取得预测下一项所需的分数</td>
+</tr>
+<tr>
+<td>解码 Decode</td>
+<td>逐步生成时</td>
+<td>根据候选分数选出下一项，再用更新后的前缀继续预测</td>
+</tr>
+<tr>
+<td>流式输出 Streaming</td>
+<td>接口与客户端之间</td>
+<td>在整次生成结束前交出增量内容</td>
+</tr>
+<tr>
+<td>结束原因</td>
+<td>本轮输出收尾时</td>
+<td>区分正常停止、触达长度上限等情况</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="part1">把前两步在纸上跑一遍</h3>
+<p>假设已核实总页数是 20，给模型的任务是把结论改写成短句。为了练习，把候选片段简化成“共”“20”“页”和结束符。假设第一轮最高分是“共”，选中后把它放回前缀，再计算下一轮。第二轮最高分是“20”，第三轮是“页”，第四轮是结束符。这里的分数次序是手工设定的例子。模型可能会选错数字，正式报告仍应与原始计算结果核对。</p>
+<p>推理服务可以把几步结果合并后再发。即使后台已经生成第一个 token，如果它还不能单独解码成完整字符，界面也可能暂时无字可显示。</p>
+<h2 id="s1">🔵 原理篇 · 分清字节边界、消息边界和任务边界</h2>
+<p>本课用一个简化的逐行 JSON 协议，约定每条完整记录后面有一个换行符。它只接受两种对象，一种带 text 表示新文字，一种带 end 表示停止原因。这是为实验设计的格式。接入具体服务时要按其协议解析，不能把这套字段直接当成通用请求格式。</p>
+<pre data-label="文本"><code class="language-text">{&quot;text&quot;:&quot;共&quot;}
+{&quot;text&quot;:&quot;20页&quot;}
+{&quot;end&quot;:&quot;stop&quot;}
+</code></pre>
+<p>第一行在 UTF-8 下，“共”占三个字节。第一块数据只传来开头和“共”的第一个字节。如果收到一块就立即解码，就会遇到半个汉字。先保留字节，发现完整换行后才处理这一行。反过来，一块也可能装下三行，所以需要循环读取完整记录。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>模拟到达时刻</th>
+<th>本次收到什么</th>
+<th>目前可以确定什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 ms</td>
+<td>第一条记录的一部分</td>
+<td>收到字节，尚不能显示文字</td>
+</tr>
+<tr>
+<td>40 ms</td>
+<td>第一条记录的剩余部分</td>
+<td>第一段完整文字“共”可用</td>
+</tr>
+<tr>
+<td>70 ms</td>
+<td>第二条记录</td>
+<td>已有“共20页”，仍在等待终止证据</td>
+</tr>
+<tr>
+<td>90 ms</td>
+<td>结束记录</td>
+<td>stop，生成正常结束</td>
+</tr>
+</tbody>
+</table></div>
+<p>从请求发起时刻 0 开始算，首批字节耗时 10 毫秒，首段可显示文字耗时 40 毫秒，完整响应耗时 90 毫秒。首次文字后又等了 50 毫秒。服务端首个 token 耗时通常称为 TTFT，测量前必须约定起点和观察位置。仅凭这里的客户端记录无法还原服务内部第一个 token 的生成时刻。</p>
+<section id="lab" data-lab="stream"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>收包</span><span data-node="1"><i>2</i>拼接</span><span data-node="2"><i>3</i>结束</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/stream.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_stream.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">(&#x27;共20页&#x27;, 40, 90, &#x27;stop&#x27;)
+(&#x27;共20页&#x27;, 40, None, &#x27;incomplete&#x27;)
+</code></pre>
+<p>四个位置依次是收到的文字、第一段非空文字可用时刻、明确结束时刻和原因。第二次回放只去掉最后一块。None 表示没有收到终止记录，不等于耗时为零。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–8 行 · 准备两处缓冲与一个时钟</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">replay</span><span class="tok-p">(</span><span class="tok-n">chunks</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-n">pending</span> <span class="tok-o">=</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;&quot;</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">parts</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-kc">None</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">previous</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　导入 JSON 解析器。</li>
+<li><strong>4–6 行</strong>　pending 保存尚未凑齐一行的原始字节，parts 收集已经解析的文字片段。</li>
+<li><strong>7–8 行</strong>　first 尚未确定时用 None，上一个时刻从请求发起时的 0 开始。</li>
+</ul>
+<h4>第 9–18 行 · 先拼完整的一行再解码</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="9"><span>    <span class="tok-k">for</span> <span class="tok-n">ms</span><span class="tok-p">,</span> <span class="tok-n">data</span> <span class="tok-ow">in</span> <span class="tok-n">chunks</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">ms</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">ms</span> <span class="tok-o">&lt;</span> <span class="tok-n">previous</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;time&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">previous</span> <span class="tok-o">=</span> <span class="tok-n">ms</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">pending</span> <span class="tok-o">+=</span> <span class="tok-n">data</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">while</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span> <span class="tok-ow">in</span> <span class="tok-n">pending</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>            <span class="tok-n">line</span><span class="tok-p">,</span> <span class="tok-n">pending</span> <span class="tok-o">=</span> <span class="tok-n">pending</span><span class="tok-o">.</span><span class="tok-n">split</span><span class="tok-p">(</span><span class="tok-sa">b</span><span class="tok-s2">&quot;</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>            <span class="tok-n">event</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">loads</span><span class="tok-p">(</span><span class="tok-n">line</span><span class="tok-o">.</span><span class="tok-n">decode</span><span class="tok-p">(</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="17"><span>            <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span><span class="tok-p">:</span>
+</span></span><span data-line="18"><span>                <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;event&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>9 行</strong>　输入是按到达顺序排列的毫秒数与字节块。</li>
+<li><strong>10–12 行</strong>　排除负数、倒退时钟和非整数，同一毫秒允许收到多块。</li>
+<li><strong>13–15 行</strong>　把新数据接到剩余字节后面。只切第一个换行，右半边留给下一轮。while 允许一块中带多行。</li>
+<li><strong>16–18 行</strong>　对完整行执行 UTF-8 解码，再解析 JSON，拒绝列表或其他非对象。</li>
+</ul>
+<h4>第 19–27 行 · 把文字和结束记录分开</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="19"><span>            <span class="tok-k">if</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">{</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">}</span> <span class="tok-ow">and</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">])</span> <span class="tok-ow">is</span> <span class="tok-nb">str</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>                <span class="tok-k">if</span> <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">]</span> <span class="tok-ow">and</span> <span class="tok-n">first</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>                    <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-n">ms</span>
+</span></span><span data-line="22"><span>                <span class="tok-n">parts</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">elif</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">{</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">}</span> <span class="tok-ow">and</span> <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">]</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;length&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>                <span class="tok-k">return</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">parts</span><span class="tok-p">),</span> <span class="tok-n">first</span><span class="tok-p">,</span> <span class="tok-n">ms</span><span class="tok-p">,</span> <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">]</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="26"><span>                <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;event&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">parts</span><span class="tok-p">),</span> <span class="tok-n">first</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-s2">&quot;incomplete&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>19 行</strong>　只允许单个 text 字段，且值必须为字符串。</li>
+<li><strong>20–22 行</strong>　第一次非空文字到达时记下时刻。用 is None 保证时刻 0 不会被误判。文字按出现顺序追加。</li>
+<li><strong>23–24 行</strong>　收到指定结束原因后，拼接全文并返回。本例只处理一轮，终止记录后不再继续消费。</li>
+<li><strong>25–26 行</strong>　遇到未知结构就报错，避免把错误提示拼进正文。</li>
+<li><strong>27 行</strong>　输入自然耗尽仍未收到 end，就把部分文字标成 incomplete。</li>
+</ul>
+<h4>第 30–34 行 · 人为选择一次不方便的切分</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="30"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">sample</span><span class="tok-p">():</span>
+</span></span><span data-line="31"><span>    <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-s1">&#39;{&quot;text&quot;:&quot;共&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-o">.</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>    <span class="tok-k">return</span> <span class="tok-p">[(</span><span class="tok-mi">10</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-p">[:</span><span class="tok-mi">10</span><span class="tok-p">]),</span> <span class="tok-p">(</span><span class="tok-mi">40</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-p">[</span><span class="tok-mi">10</span><span class="tok-p">:]),</span>
+</span></span><span data-line="33"><span>            <span class="tok-p">(</span><span class="tok-mi">70</span><span class="tok-p">,</span> <span class="tok-s1">&#39;{&quot;text&quot;:&quot;20页&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-o">.</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)),</span>
+</span></span><span data-line="34"><span>            <span class="tok-p">(</span><span class="tok-mi">90</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s1">&#39;{&quot;end&quot;:&quot;stop&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-p">)]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>30–31 行</strong>　先生成完整 UTF-8 字节串，再模拟运输过程。</li>
+<li><strong>32 行</strong>　前十个字节里只有“共”的首字节，余下部分到第 40 毫秒才抵达。</li>
+<li><strong>33–34 行</strong>　随后交付第二段正文与一个明确的停止原因。</li>
+</ul>
+<h4>第 37–40 行 · 保留一份正常对照</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="37"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="38"><span>    <span class="tok-n">stream</span> <span class="tok-o">=</span> <span class="tok-n">sample</span><span class="tok-p">()</span>
+</span></span><span data-line="39"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">stream</span><span class="tok-p">))</span>
+</span></span><span data-line="40"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">stream</span><span class="tok-p">[:</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">]))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>37–38 行</strong>　准备同一份响应。</li>
+<li><strong>39 行</strong>　直接回放全部数据。</li>
+<li><strong>40 行</strong>　切片去掉末块，其他条件保持不变，比较状态差异。</li>
+</ul>
+<h3 id="project">项目练习 · 为同一请求换三种结尾</h3>
+<p>把下面的代码保存为 <code>request_demo.py</code>。从仓库根目录执行 <code>python -B request_demo.py</code>。将模拟服务限制为只接受一个固定问题，观察 stop、length 与断流三种结尾。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.stream</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">replay</span><span class="tok-p">,</span> <span class="tok-n">sample</span>
+
+<span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">mock</span><span class="tok-p">(</span><span class="tok-n">request</span><span class="tok-p">):</span>
+    <span class="tok-k">if</span> <span class="tok-n">request</span><span class="tok-p">[</span><span class="tok-s2">&quot;prompt&quot;</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;合计多少页&quot;</span> <span class="tok-ow">or</span> <span class="tok-n">request</span><span class="tok-p">[</span><span class="tok-s2">&quot;stream&quot;</span><span class="tok-p">]</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-kc">True</span><span class="tok-p">:</span>
+        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unsupported request&quot;</span><span class="tok-p">)</span>
+    <span class="tok-k">return</span> <span class="tok-n">sample</span><span class="tok-p">()</span>
+
+<span class="tok-n">chunks</span> <span class="tok-o">=</span> <span class="tok-n">mock</span><span class="tok-p">({</span><span class="tok-s2">&quot;prompt&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;合计多少页&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;stream&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">})</span>
+<span class="tok-k">for</span> <span class="tok-n">reason</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;length&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">):</span>
+    <span class="tok-n">tail</span> <span class="tok-o">=</span> <span class="tok-p">[]</span> <span class="tok-k">if</span> <span class="tok-n">reason</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span> <span class="tok-k">else</span> <span class="tok-p">[</span>
+        <span class="tok-p">(</span><span class="tok-mi">90</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">({</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">:</span> <span class="tok-n">reason</span><span class="tok-p">})</span> <span class="tok-o">+</span> <span class="tok-s2">&quot;</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">))</span>
+    <span class="tok-p">]</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">chunks</span><span class="tok-p">[:</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">]</span> <span class="tok-o">+</span> <span class="tok-n">tail</span><span class="tok-p">))</span>
+</code></pre>
+<p>三行正文都相同。stop 表示本协议正常停止，length 表示碰到长度上限，应检查是否缺少后半句，incomplete 表示没有终止证据。把请求中的 stream 改成 False 会触发 unsupported request，提醒调用方当前只实现了流式分支。</p>
+<h2 id="s3">🟠 进阶篇 · 真实服务怎样表达增量与结束原因</h2>
+<p>读 <a href="https://github.com/ggml-org/llama.cpp/blob/2836c22f36f803f83b7bf6804f52f3d8ace96562/tools/server/server-task.cpp#L603-L635">llama.cpp 服务端生成聊天流结束块的第 603–635 行</a>。先按停止条件确定 length、stop 或 tool_calls。尚在输出内容的增量块里 finish_reason 为空，随后再构造携带停止原因的块。真实响应还包含 choices、delta、索引等内容。生成工具调用意味着下一步需要校验工具参数，不能据此宣告用户任务完成。</p>
+<p>执行 <code>python -B -m pdb labs/stream.py</code>，输入 <code>b 13</code>、<code>c</code>、<code>p (ms, data)</code>。第一块末尾能看到单独的十六进制字节 <code>\xe5</code>。输入 <code>n</code>、<code>p pending</code>，再输入 <code>c</code>、<code>p (ms, pending)</code>，会发现第 40 毫秒追加新块之前，上次的半行仍在。用 <code>q</code> 退出。</p>
+<p>测试文件的 test_boundaries 会把完整字节串从每个可能的位置切成两段。固定两段到达时间相同，就可以只比较分块位置对内容的影响。真实接收器还应限制未完成行的大小、累计输出与等待时间，并处理传输异常。本例缓存适用于小输入，反复拼接巨大字节串会产生额外复制。</p>
+<h2 id="s4">🔴 架构篇 · 用首字、完成和业务核验三组信号排错</h2>
+<p>如果首字慢，先按相同请求号检查排队、模型加载、输入长度、预填充和网络缓冲。若首字快却一直不结束，要看后续生成速度、输出上限和终止消息。假设在同一服务端时钟上，第 1 个输出 token 在 0.4 秒产生，第 51 个在 2.4 秒产生，后续平均速度为 (51 − 1) ÷ (2.4 − 0.4) = 25 token/秒。不能拿客户端文字块的个数代替 token 数。</p>
+<p>界面可以逐段显示临时内容，保存成品前再检查停止原因、格式和业务证据。若重试生成，要给不同尝试独立编号，避免把旧的半段和新回答直接拼接。若已经发出外部动作，先按 <a href="history.html">第 18 章</a> 查账。适配新服务时用 <a href="adapters.html">第 36 章</a> 的统一事件核对成功、截断与中断，再决定是否切换。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　第一批字节、第一段可见文字和最后一条记录有什么差别？</li>
+<li><strong>L2</strong>　把末块从 90 毫秒推迟到 150 毫秒，其余不变。首段和完成时刻各是多少？</li>
+<li><strong>L3</strong>　把四块合成一块，保持字节顺序不变，验证内容和原因。</li>
+<li><strong>L4</strong>　文字已经齐全却显示 incomplete，先检查哪两处？</li>
+<li><strong>L5</strong>　若上线后首字延迟降低但用户等待总时间增加，应如何定位？</li>
+</ul>
+<p><a href="stream-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">replay</span><span class="tok-p">(</span><span class="tok-n">chunks</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-n">pending</span> <span class="tok-o">=</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;&quot;</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">parts</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-kc">None</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">previous</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">for</span> <span class="tok-n">ms</span><span class="tok-p">,</span> <span class="tok-n">data</span> <span class="tok-ow">in</span> <span class="tok-n">chunks</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">ms</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">ms</span> <span class="tok-o">&lt;</span> <span class="tok-n">previous</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;time&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">previous</span> <span class="tok-o">=</span> <span class="tok-n">ms</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">pending</span> <span class="tok-o">+=</span> <span class="tok-n">data</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">while</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span> <span class="tok-ow">in</span> <span class="tok-n">pending</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>            <span class="tok-n">line</span><span class="tok-p">,</span> <span class="tok-n">pending</span> <span class="tok-o">=</span> <span class="tok-n">pending</span><span class="tok-o">.</span><span class="tok-n">split</span><span class="tok-p">(</span><span class="tok-sa">b</span><span class="tok-s2">&quot;</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>            <span class="tok-n">event</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">loads</span><span class="tok-p">(</span><span class="tok-n">line</span><span class="tok-o">.</span><span class="tok-n">decode</span><span class="tok-p">(</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="17"><span>            <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span><span class="tok-p">:</span>
+</span></span><span data-line="18"><span>                <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;event&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">if</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">{</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">}</span> <span class="tok-ow">and</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">])</span> <span class="tok-ow">is</span> <span class="tok-nb">str</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>                <span class="tok-k">if</span> <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">]</span> <span class="tok-ow">and</span> <span class="tok-n">first</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>                    <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-n">ms</span>
+</span></span><span data-line="22"><span>                <span class="tok-n">parts</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">elif</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">event</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">{</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">}</span> <span class="tok-ow">and</span> <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">]</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;length&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>                <span class="tok-k">return</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">parts</span><span class="tok-p">),</span> <span class="tok-n">first</span><span class="tok-p">,</span> <span class="tok-n">ms</span><span class="tok-p">,</span> <span class="tok-n">event</span><span class="tok-p">[</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">]</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="26"><span>                <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;event&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">parts</span><span class="tok-p">),</span> <span class="tok-n">first</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-s2">&quot;incomplete&quot;</span>
+</span></span><span data-line="28"><span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">sample</span><span class="tok-p">():</span>
+</span></span><span data-line="31"><span>    <span class="tok-n">first</span> <span class="tok-o">=</span> <span class="tok-s1">&#39;{&quot;text&quot;:&quot;共&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-o">.</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>    <span class="tok-k">return</span> <span class="tok-p">[(</span><span class="tok-mi">10</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-p">[:</span><span class="tok-mi">10</span><span class="tok-p">]),</span> <span class="tok-p">(</span><span class="tok-mi">40</span><span class="tok-p">,</span> <span class="tok-n">first</span><span class="tok-p">[</span><span class="tok-mi">10</span><span class="tok-p">:]),</span>
+</span></span><span data-line="33"><span>            <span class="tok-p">(</span><span class="tok-mi">70</span><span class="tok-p">,</span> <span class="tok-s1">&#39;{&quot;text&quot;:&quot;20页&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-o">.</span><span class="tok-n">encode</span><span class="tok-p">(</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)),</span>
+</span></span><span data-line="34"><span>            <span class="tok-p">(</span><span class="tok-mi">90</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s1">&#39;{&quot;end&quot;:&quot;stop&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-p">)]</span>
+</span></span><span data-line="35"><span>
+</span></span><span data-line="36"><span>
+</span></span><span data-line="37"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="38"><span>    <span class="tok-n">stream</span> <span class="tok-o">=</span> <span class="tok-n">sample</span><span class="tok-p">()</span>
+</span></span><span data-line="39"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">stream</span><span class="tok-p">))</span>
+</span></span><span data-line="40"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">stream</span><span class="tok-p">[:</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">]))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.stream</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">replay</span><span class="tok-p">,</span> <span class="tok-n">sample</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">StreamTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_sample</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">sample</span><span class="tok-p">()),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;共20页&quot;</span><span class="tok-p">,</span> <span class="tok-mi">40</span><span class="tok-p">,</span> <span class="tok-mi">90</span><span class="tok-p">,</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_truncated</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">sample</span><span class="tok-p">()[:</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">]),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;共20页&quot;</span><span class="tok-p">,</span> <span class="tok-mi">40</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-s2">&quot;incomplete&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">sample</span><span class="tok-p">()[:</span><span class="tok-mi">1</span><span class="tok-p">]),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-s2">&quot;incomplete&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_boundaries</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">body</span> <span class="tok-o">=</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">data</span> <span class="tok-k">for</span> <span class="tok-n">_</span><span class="tok-p">,</span> <span class="tok-n">data</span> <span class="tok-ow">in</span> <span class="tok-n">sample</span><span class="tok-p">())</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">for</span> <span class="tok-n">i</span> <span class="tok-ow">in</span> <span class="tok-nb">range</span><span class="tok-p">(</span><span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">body</span><span class="tok-p">)</span> <span class="tok-o">+</span> <span class="tok-mi">1</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">([(</span><span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-n">body</span><span class="tok-p">[:</span><span class="tok-n">i</span><span class="tok-p">]),</span> <span class="tok-p">(</span><span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-n">body</span><span class="tok-p">[</span><span class="tok-n">i</span><span class="tok-p">:])]),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;共20页&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">,</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_empty_and_length</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-n">chunks</span> <span class="tok-o">=</span> <span class="tok-p">[(</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s1">&#39;{&quot;text&quot;:&quot;&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s1">&#39;{&quot;end&quot;:&quot;length&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-p">)]</span>
+</span></span><span data-line="20"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">(</span><span class="tok-n">chunks</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;length&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="21"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">replay</span><span class="tok-p">([(</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s1">&#39;{&quot;text&quot;:&quot;x&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-p">)])[</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>
+</span></span><span data-line="23"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_bad_event</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">for</span> <span class="tok-n">data</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-sa">b</span><span class="tok-s1">&#39;{&quot;text&quot;:1}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s1">&#39;{&quot;end&quot;:&quot;bad&quot;}</span><span class="tok-se">\n</span><span class="tok-s1">&#39;</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;[]</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;xxx</span><span class="tok-se">\n</span><span class="tok-s2">&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>                <span class="tok-n">replay</span><span class="tok-p">([(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-n">data</span><span class="tok-p">)])</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_clock</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;time&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="30"><span>            <span class="tok-n">replay</span><span class="tok-p">([(</span><span class="tok-mi">20</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">10</span><span class="tok-p">,</span> <span class="tok-sa">b</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">)])</span>
+</span></span></code></pre>
+</details><a class="primary" href="loop.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

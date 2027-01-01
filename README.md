@@ -6,7 +6,7 @@
 
 个人智能体（Personal Agent，简称 PA）收到一个任务，要核对两份报告、保存草稿、生成预览。它说“共 20 页”时，你能证明两份都查过吗？如果电脑在保存时突然退出，重新点一次会多出一份草稿吗？
 
-**Phase 5 第 4 批已发布。** 本批新增 6 章，累计 27 章可完整阅读。其余 41 章列在[课程地图](project/CURRICULUM.md)中，仍在规划中。
+**Phase 5 第 5 批已发布。** 本批新增 6 章，累计 33 章可完整阅读。其余 35 章列在[课程地图](project/CURRICULUM.md)中，仍在规划中。
 
 ## 选择一条学习路线
 
@@ -16,10 +16,12 @@
 | 准备工程基础 | [03 Git 与 GitHub](docs/versions.md) → [04 数据结构与算法](docs/backlog.md) → [05 并发基础](docs/concurrency.md) | 两人如何分别保存自己的版本？三份资料怎样同时等、按序交？ |
 | 跟踪一次保存 | [06 网络与 API](docs/http_api.md) → [07 数据契约](docs/contracts.md) → [08 数据库与事务](docs/transactions.md) | 请求断开、输入错误或只写了一半，各该怎样恢复？ |
 | 入门环境与模型 | [09 容器与虚拟化](docs/layers.md) → [10 语言模型与分词](docs/tokens.md) → [11 Transformer 与注意力](docs/attention.md) | 文件存在哪里？一句话占几个位置？每个位置能看见哪些信息？ |
+| 从检索到生成 | [12 向量与检索](docs/vectors.md) → [13 模型推理与接口](docs/stream.md) | 如何确定材料排序？看到第一段文字后还要等什么？ |
 | 写出报告助手 | [14 任务循环](docs/loop.md) → [31 断点恢复](docs/recovery.md) → [47 沙箱执行](docs/sandbox.md) | 保存后突然退出，怎样继续又不重复保存？ |
 | 深入引擎 | [15 规划与任务图](docs/planning.md) → [16 Worker 与并发调度](docs/scheduler.md) → [17 多 Agent 编排](docs/team.md) → [18 长程状态](docs/history.md) | 多人复核后突然断线，该重试还是先查账？ |
-| 深入平台 | [32 会话与事件系统](docs/events.md) → [33 Worker 与工具编排](docs/leases.md) → [34 上下文与执行交接](docs/handoff.md) → [35 工具平台](docs/registry.md) | 任务换人、工具升级后，怎样检查参数和回执？ |
-| 深入基建 | [48 云端浏览器](docs/contexts.md) → [49 虚拟桌面与移动环境](docs/focus.md) → [50 文件系统和网络](docs/access.md) → [51 虚拟机与 MicroVM](docs/boot.md) | 怎样确认环境在规定的权限和时间内已可接手任务？ |
+| 组织上下文 | [19 上下文组装](docs/assembly.md) → [20 压缩与预算](docs/compression.md) | 裁剪后是否保留了必要规则、资料与来源？ |
+| 深入平台 | [32 会话与事件系统](docs/events.md) → [33 Worker 与工具编排](docs/leases.md) → [34 上下文与执行交接](docs/handoff.md) → [35 工具平台](docs/registry.md) → [36 模型适配器](docs/adapters.md) | 任务换人、工具升级或模型切换后，怎样检查参数、回执和结束信号？ |
+| 深入基建 | [48 云端浏览器](docs/contexts.md) → [49 虚拟桌面与移动环境](docs/focus.md) → [50 文件系统和网络](docs/access.md) → [51 虚拟机与 MicroVM](docs/boot.md) → [52 沙箱池与快照](docs/pool.md) | 怎样确认环境按时就绪，并且不带上一人的资料？ |
 
 零基础先看 🟢 基础篇和 🔵 原理篇，先预测再点网页中的“下一步”。进入 🟡 实践篇运行真实程序，对照行号观察状态变化。🟠 进阶篇给出固定版本源码和故障实验，🔴 架构篇讨论成本、权限和边界。每章末尾有 L1–L5 自测和独立题解。
 
@@ -51,9 +53,11 @@ python -B -m unittest discover -s tests -v
 
 先比较 memory 和 save 右侧是否有文件内容，再观察缺少 B 目录中的资料时为什么读到 missing。第三个脚本应先输出 20，再明确拒绝非法页数。若提示找不到 labs，请检查终端所在目录。
 
-网页按钮展示模拟回放。全套测试中有 137 项只需 Python 标准库。第 06 章需要允许本机回环通信，第 07 章的 PyYAML 与 jsonschema 对照实验为选做。另有 3 项需要 Git 2.28+，找不到 Git 时会跳过。装好 Git 后，默认执行 140 项，跳过 5 项浏览器实测。按[第 48 章](docs/contexts.md)安装 Playwright 并显式启用本机 Edge 测试后，共运行 145 项。
+网页按钮展示模拟回放。全套测试中有 173 项只需 Python 标准库。第 06 章需要允许本机回环通信，第 07 章的 PyYAML 与 jsonschema 对照实验为选做。另有 3 项需要 Git 2.28+，找不到 Git 时会跳过。装好 Git 后，默认执行 176 项，跳过 5 项浏览器实测。按[第 48 章](docs/contexts.md)安装 Playwright 并显式启用本机 Edge 测试后，共运行 181 项。
 
-第 10、11 章的选做实验分别用 Hugging Face Tokenizers 和 PyTorch 复核教学实现。只使用自定义词表和固定数字，不下载模型权重。第 09、51 章模拟存储归属与冷启动时间，第 18 章使用模拟查账结论，第 35 章调用本地查询函数。
+第 10、11 章的选做实验分别用 Hugging Face Tokenizers 和 PyTorch 复核教学实现。只使用自定义词表和固定数字，不下载模型权重。第 12 章可用 FAISS 核对排序，第 20 章可用 tiktoken 复算预算，首次需要下载公开词表。第 13、36 章回放本地样本，第 52 章用字典模拟沙箱领取和清理。
+
+第 09、51 章模拟存储归属与冷启动时间，第 18 章使用模拟查账结论，第 35 章调用本地查询函数。
 
 第 48 章使用本地提供的虚构页面，不连接真实用户账户。第 16、33 章以虚拟时间推演，第 49 章用虚构界面快照模拟判断。第 17 章使用固定角色函数，第 34 章模拟交接，第 50 章实际操作临时文件，只模拟网络权限决策。第 47 章的可选 Docker 实验另需本地环境和镜像。独立工作目录不能隔离不可信代码。
 

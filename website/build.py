@@ -27,6 +27,8 @@ lessons = {
     "layers": ("09", "Container Layers", "容器与虚拟化", "原实例重启后还能读到草稿，换个实例为什么就没了？"),
     "tokens": ("10", "Tokenization", "语言模型与分词", "五个字符能占几个位置，还够留给答案吗？"),
     "attention": ("11", "Self-Attention", "Transformer 与注意力", "手算两个位置的权重，观察谁能看到未来的信息。"),
+    "vectors": ("12", "Vector Search", "向量与检索", "手算三份材料的余弦相似度，看看第一名为什么会变。"),
+    "stream": ("13", "Streaming", "模型推理与接口", "同样看到“共20页”，为什么有一次仍要显示未完成？"),
     "loop": ("14", "Agent Loop", "任务循环", "读完两份报告，助手才可以提交合计。"),
     "recovery": ("31", "Harness Core", "断点恢复", "在两次写入之间中断，查明草稿是否已保存。"),
     "sandbox": ("47", "Sandbox", "沙箱执行", "给任务独立的工作目录，让卡住的程序按时退出。"),
@@ -42,6 +44,10 @@ lessons = {
     "history": ("18", "State Replay", "长程状态", "断线三天后，应该继续、重试还是先查账？"),
     "registry": ("35", "Tool Registry", "工具平台", "工具升级或权限撤回后，旧调用会在哪一步停下？"),
     "boot": ("51", "MicroVM", "虚拟机与 MicroVM", "来宾内核已经启动，为什么还要等应用就绪？"),
+    "assembly": ("19", "Context Assembly", "上下文组装", "资料中写着“马上发布”，助手应该听谁的？"),
+    "compression": ("20", "Context Budget", "压缩与预算", "只留最近几行，用户最早提出的两条要求还在吗？"),
+    "adapters": ("36", "Model Adapter", "模型适配器", "把两种流式回复翻译成统一事件，保留停止原因。"),
+    "pool": ("52", "Sandbox Pool", "沙箱池与快照", "提前准备好环境，怎样避免把旧草稿交给下一位？"),
 }
 report = ("loop", "recovery", "sandbox")
 pages = {"project/CURRICULUM.md": "map", "project/RESEARCH.md": "research"}
@@ -87,7 +93,10 @@ def diagram(k):
              "handoff": ["快照", "取回", "核验"], "access": ["申请", "判断", "执行"],
              "layers": ["创建", "写入", "重建"], "tokens": ["切分", "编码", "预算"],
              "attention": ["打分", "遮罩", "混合"], "history": ["意图", "核对", "决策"],
-             "registry": ["发现", "调用", "校验"], "boot": ["准备", "启动", "探测"]}[k]
+             "registry": ["发现", "调用", "校验"], "boot": ["准备", "启动", "探测"],
+             "vectors": ["缩放", "打分", "排序"], "stream": ["收包", "拼接", "结束"],
+             "assembly": ["规则", "取材", "核对"], "compression": ["预算", "选取", "验收"],
+             "adapters": ["识别", "增量", "终态"], "pool": ["预热", "领取", "清理"]}[k]
     return '<div class="path">' + "".join(
         f'<span data-node="{i}"><i>{i+1}</i>{name}</span>' for i, name in enumerate(names)
     ) + '</div>'
@@ -105,11 +114,14 @@ groups = [
     ("02", "学会协作与并发", "保存版本，管理待办，让独立的等待重叠", ("versions", "backlog", "concurrency")),
     ("03", "让数据可靠地交接", "从收到请求到核对字段，再到事务提交", ("http_api", "contracts", "transactions")),
     ("04", "认识运行环境与模型", "画文件边界，计算 token 预算，手推注意力", ("layers", "tokens", "attention")),
-    ("05", "做一个报告助手", "核验、保存、预览，串起一个完整程序", report),
-    ("06", "深入三个工程专题", "从依赖、顺序和隔离入手排查故障", ("planning", "events", "contexts")),
-    ("07", "给任务分配执行者", "比较调度顺序，检查回写资格和输入焦点", ("scheduler", "leases", "focus")),
-    ("08", "让多个角色安全协作", "收集意见，找回原版，限制文件与网络权限", ("team", "handoff", "access")),
-    ("09", "判断何时可以继续", "重放历史，校验工具，找到冷启动的关键路径", ("history", "registry", "boot")),
+    ("05", "从检索到生成", "核对资料顺序，追踪流式响应的每一段", ("vectors", "stream")),
+    ("06", "做一个报告助手", "核验、保存、预览，串起一个完整程序", report),
+    ("07", "深入三个工程专题", "从依赖、顺序和隔离入手排查故障", ("planning", "events", "contexts")),
+    ("08", "给任务分配执行者", "比较调度顺序，检查回写资格和输入焦点", ("scheduler", "leases", "focus")),
+    ("09", "让多个角色安全协作", "收集意见，找回原版，限制文件与网络权限", ("team", "handoff", "access")),
+    ("10", "判断何时可以继续", "重放历史，校验工具，找到冷启动的关键路径", ("history", "registry", "boot")),
+    ("11", "为模型准备上下文", "区分材料与指令，检查压缩后保留了什么", ("assembly", "compression")),
+    ("12", "接入模型与执行环境", "对齐终止信号，检查沙箱的交接边界", ("adapters", "pool")),
 ]
 catalog = "".join(
     f'<section class="course-group"><div class="titleline"><h2>{number}　{title}</h2>'

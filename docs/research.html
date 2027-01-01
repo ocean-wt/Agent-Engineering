@@ -11,8 +11,8 @@
 <search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
-</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">Phase 5 第 1 批</a><a href="#s1">怎样复核</a><a href="#s2">试读反馈后的教学方法调研</a><a href="#s3">代码阅读体验</a><a href="#s4">Phase 5 第二批 · 版本、队列与执行边界</a><a href="#s5">Phase 5 第三批 · 请求、回执与执行边界</a><a href="#s6">Phase 5 第四批 · 模型计算与任务恢复</a>
-    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a></div></nav></aside>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">Phase 5 第 1 批</a><a href="#s1">怎样复核</a><a href="#s2">试读反馈后的教学方法调研</a><a href="#s3">代码阅读体验</a><a href="#s4">Phase 5 第二批 · 版本、队列与执行边界</a><a href="#s5">Phase 5 第三批 · 请求、回执与执行边界</a><a href="#s6">Phase 5 第四批 · 模型计算与任务恢复</a><a href="#s7">Phase 5 第五批 · 检索、生成与上下文工程</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" >12　向量与检索</a><a href="stream.html" >13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" >20　压缩与预算</a><a href="adapters.html" >36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a></div></nav></aside>
     <article><h1>源码研究与开源方案选型</h1>
 <p>调研问题是如何让第一次写 Python 的人，先重现一次失败，再读懂成熟实现。检索 GitHub 的 <code>agent course language:python</code>、<code>langgraph in:name</code> 与沙箱相关项目，随后直接核对六个官方仓库的默认分支、归档标志、许可元数据和下列文件。查询时六者均未归档。以下链接固定到阅读时的提交，便于复查，不能据此推断此后的维护或兼容性。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
@@ -218,6 +218,49 @@
 <td>51</td>
 <td><a href="https://github.com/firecracker-microvm/firecracker/blob/15e7490687368f20b572fe045fe377df3df54f32/src/vmm/src/builder.rs#L353-L366">Firecracker 1.12.0 的启动入口</a> 分开构建与恢复 vCPU，应用就绪还需单独探测</td>
 <td>用假设时长计算依赖图，不代表 Firecracker 性能实测</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s7">Phase 5 第五批 · 检索、生成与上下文工程</h2>
+<p>在 GitHub 检索 FAISS、llama.cpp、smolagents、tiktoken、Ollama 和 OpenSandbox。优先复用可以本机独立核对的检索和分词组件。需要模型服务或沙箱运行时的部分，通过固定版本源码解释接口语义，再用可控样本重放故障。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>章节</th>
+<th>固定源码与选择依据</th>
+<th>验证范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12</td>
+<td><a href="https://github.com/facebookresearch/faiss/blob/189a9d4461233de798c2eb17fb6d354ceda542e6/faiss/IndexFlat.cpp#L26-L42">FAISS 1.10.0 的 IndexFlat 搜索</a> 能对比内积与平方距离分支，适合建立精确排序参照</td>
+<td>faiss-cpu 1.10.0 和 NumPy 1.26.4 验证两条人工查询的前三个编号及分数，不涉及训练嵌入模型</td>
+</tr>
+<tr>
+<td>13</td>
+<td><a href="https://github.com/ggml-org/llama.cpp/blob/2836c22f36f803f83b7bf6804f52f3d8ace96562/tools/server/server-task.cpp#L603-L635">llama.cpp 的聊天流终止块</a> 区分内容增量、长度截断与其他停止原因</td>
+<td>用简化 JSON 行协议回放任意字节切分、终止消息缺失与格式错误，时间为模拟值</td>
+</tr>
+<tr>
+<td>19</td>
+<td><a href="https://github.com/huggingface/smolagents/blob/e31bf18292d54d7708759a6b026f88f7cf06b6cc/src/smolagents/agents.py#L760-L772">smolagents 的消息组装</a> 展示系统提示和各记忆步骤怎样进入列表</td>
+<td>用内部消息记录保留规则、任务和证据来源，检查遗漏与重复标识</td>
+</tr>
+<tr>
+<td>20</td>
+<td><a href="https://github.com/openai/tiktoken/blob/97e49cbadd500b5cc9dbb51a486f0b42e6701bee/tiktoken/core.py#L63-L77">tiktoken 0.12.0 的普通文本编码</a> 适合对比字符预算和模型分词预算</td>
+<td>用 cl100k_base 复算原文、最近优先和先保约束三份文字，不含聊天模板</td>
+</tr>
+<tr>
+<td>36</td>
+<td><a href="https://github.com/ollama/ollama/blob/0f3f9e353df96d4cfc40ac19114c782a57fe30f5/api/types.go#L440-L461">Ollama 0.6.5 的 GenerateResponse</a> 与 <a href="https://github.com/ollama/ollama/blob/0f3f9e353df96d4cfc40ac19114c782a57fe30f5/api/types.go#L190-L208">ChatResponse</a> 有不同正文字段</td>
+<td>模拟源与本地构造的 generate 字典对齐，未运行 Ollama 或调用云端模型</td>
+</tr>
+<tr>
+<td>52</td>
+<td><a href="https://github.com/opensandbox-group/OpenSandbox/blob/7dcae998717577737933d923568f128adea4dc2e/sdks/sandbox/python/src/opensandbox/sync/pool.py#L265-L316">OpenSandbox 同步池</a> 展示生命周期与空闲领取检查，<a href="https://github.com/opensandbox-group/OpenSandbox/blob/7dcae998717577737933d923568f128adea4dc2e/sdks/sandbox/python/src/opensandbox/sync/pool.py#L463-L486">空池分支</a> 展示创建或报错的取舍</td>
+<td>用独立字典模拟基线复制和一次性发放，未验证容器清理、快照恢复与实际冷暖延迟</td>
 </tr>
 </tbody>
 </table></div>

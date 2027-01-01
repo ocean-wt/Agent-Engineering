@@ -1,19 +1,21 @@
-edition: "phase-5.4"
+edition: "phase-5.5"
 local:
   os: Windows
   python: "3.12.7"
-  tests: {command: "python -B -m unittest discover -s tests -v", passed: 145, browser_opt_in: 5, git_cli: 3, standard_library: 137}
-  browser: {engine: Edge, widths_px: [390, 1366], pages: 57, scenarios: 83, result: passed}
+  tests: {command: "python -B -m unittest discover -s tests -v", passed: 181, browser_opt_in: 5, git_cli: 3, standard_library: 173}
+  browser: {engine: Edge, widths_px: [390, 1366], pages: 69, scenarios: 101, result: passed}
   build: {markdown-it-py: "3.0.0", PyYAML: "6.0.3", Pygments: "2.19.2"}
   browser_lab: {runtime: "playwright-python 1.55.0", browser: "Edge 159.0.4402.78", fixture: "lesson.invalid", env: "PA_BROWSER_TESTS=1"}
   code_display: {background: "#1e1e1e", themes: [light, dark], copy_source_match: true}
   project: {path: report_demo.py, integration_tests: 5, rebuilt_from_chapters: true}
   review_check: "python -B scripts/check.py"
-  answer_programs_passed: [loop, recovery, sandbox, process, paths, records, planning, events, contexts, versions, backlog, concurrency, scheduler, leases, focus, http_api, contracts, transactions, team, handoff, access, layers, tokens, attention, history, registry, boot]
-  debugging_verified: [loop_line_47, recovery_line_31, backlog_lines_20_24, scheduler_line_18, leases_line_32, focus_line_22, http_api_line_44, contracts_line_27, transactions_lines_22_39, team_line_26, handoff_line_24, access_line_19, layers_line_46, tokens_line_15, attention_line_27, history_line_30, registry_line_31, boot_line_27]
+  answer_programs_passed: [loop, recovery, sandbox, process, paths, records, planning, events, contexts, versions, backlog, concurrency, scheduler, leases, focus, http_api, contracts, transactions, team, handoff, access, layers, tokens, attention, history, registry, boot, vectors, stream, assembly, compression, adapters, pool]
+  debugging_verified: [loop_line_47, recovery_line_31, backlog_lines_20_24, scheduler_line_18, leases_line_32, focus_line_22, http_api_line_44, contracts_line_27, transactions_lines_22_39, team_line_26, handoff_line_24, access_line_19, layers_line_46, tokens_line_15, attention_line_27, history_line_30, registry_line_31, boot_line_27, vectors_lines_24_25, stream_line_13, assembly_line_29, compression_line_23, adapters_line_26, pool_lines_30_39]
   schema_lab: {PyYAML: "6.0.3", jsonschema: "4.23.0", result: [true, true, true, false]}
   tokenizer_lab: {tokenizers: "0.21.4", comparisons: 6, model: "local four-entry BPE"}
   attention_lab: {torch: "2.6.0+cpu", dtype: float64, masks: [false, true], max_error_below: 1.0e-10}
+  retrieval_lab: {faiss-cpu: "1.10.0", numpy: "1.26.4", index: IndexFlatIP, max_error_below: 1.0e-6}
+  budget_lab: {tiktoken: "0.12.0", encoding: cl100k_base, chars: [23, 14, 17], tokens: [27, 16, 18]}
   experimental_comparisons:
     - "预算 3 与 2，分别为 done 与 limit"
     - "提交前后退出码 21 与 22，恢复后每个任务只有一份草稿"
@@ -35,10 +37,17 @@ local:
     - "同一份历史文件重读后，found 停止派发，absent 且有预算才建议重试"
     - "双版本工具实验中，参数不匹配时查询 0 次，过期场景已查询 1 次"
     - "假设时长下冷启动串行 280 毫秒，并行 230 毫秒，探测失败时仍不派发"
-simulated: [model_policy, browser_scenarios, worker_timeline, lease_clock, desktop_mobile_focus, team_roles, sandbox_assignment, network_policy, container_layers, external_receipts, microvm_timeline]
-executed: [python_loop, sqlite_process_exit, concurrent_draft, subprocess_timeout, workspace_cleanup, file_lifetime, relative_paths, page_validation, dependency_graph, ordered_prefix, local_browser_contexts, git_branch_demo, deque_retry, asyncio_cancel, loopback_http, contract_check, yaml_jsonschema, sqlite_rollback_reopen, team_join, snapshot_validation, temporary_file_preview, tokenizers_bpe, torch_cpu_sdpa, json_history_replay, local_tool_registry]
-static_reading: [smolagents, LangGraph, docker-py, Temporal, OpenSandbox, microsoft-ai-agents-for-beginners, git_worktree_source, cpython, client-go, appium-python-client, autogen, python-jsonschema-keywords, mcp_python_sdk, firecracker]
+    - "归一化后的两次检索顺序为 B/A/C 和 C/A/B，与 FAISS 一致"
+    - "遍历中文响应的每个双块切分位置，模拟首段可见文本 40 毫秒，结束 90 毫秒，缺少结束记录时标为未完成"
+    - "上下文有 3 个位置时省去 B@3，有 4 个位置时保留两条证据"
+    - "17 字符预算下，仅保留近期内容时使用 14 字符，约束召回率为 0，固定约束时使用 17 字符，召回率为 1"
+    - "本地样本映射后区分 stop、length 和缺少结束记录"
+    - "模拟沙箱冷启动 230 毫秒、预热命中 30 毫秒，两次平均 130 毫秒"
+simulated: [model_policy, browser_scenarios, worker_timeline, lease_clock, desktop_mobile_focus, team_roles, sandbox_assignment, network_policy, container_layers, external_receipts, microvm_timeline, model_stream, ollama_frames, sandbox_pool]
+executed: [python_loop, sqlite_process_exit, concurrent_draft, subprocess_timeout, workspace_cleanup, file_lifetime, relative_paths, page_validation, dependency_graph, ordered_prefix, local_browser_contexts, git_branch_demo, deque_retry, asyncio_cancel, loopback_http, contract_check, yaml_jsonschema, sqlite_rollback_reopen, team_join, snapshot_validation, temporary_file_preview, tokenizers_bpe, torch_cpu_sdpa, json_history_replay, local_tool_registry, faiss_flat_ip, utf8_stream_replay, provenance_selection, tiktoken_budget, adapter_mapping, pool_cleanup_model]
+static_reading: [smolagents, LangGraph, docker-py, Temporal, OpenSandbox, microsoft-ai-agents-for-beginners, git_worktree_source, cpython, client-go, appium-python-client, autogen, python-jsonschema-keywords, mcp_python_sdk, firecracker, llama.cpp, ollama, faiss, tiktoken]
 unverified:
+  - "未调用真实模型推理端点，未验证真实沙箱池的快照恢复、租户隔离或启动延迟"
   - "未部署 Firecracker、Temporal 或 MCP 服务，未验证真实虚拟机性能和外部工作流恢复"
   - "未部署网络出口规则或真实只读挂载，未验证跨进程提交去重、真实模型协作或远程工具回执"
   - "未用真实虚拟桌面、移动设备或 Appium 服务验证输入，未验证多机租约或真实任务调度"

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>36｜模型适配器，换了模型，为什么界面少显示了最后两个字？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 给两个不同的窗口配一位翻译</a><a href="#s1">🔵 原理篇 · 让三种不同的结局保持可区分</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 沿 Ollama 原始类型定位字段</a><a href="#s4">🔴 架构篇 · 对齐语义，还要保留差异</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" >12　向量与检索</a><a href="stream.html" >13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" >20　压缩与预算</a><a href="adapters.html" aria-current=page>36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a></div></nav></aside>
+    <article><div class="eyebrow">实验 32　/　Model Adapter　 ·　 CH.36</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 给两个不同的窗口配一位翻译</a><a href="#s1">🔵 原理篇 · 让三种不同的结局保持可区分</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 沿 Ollama 原始类型定位字段</a><a href="#s4">🔴 架构篇 · 对齐语义，还要保留差异</a><a href="#s5">自测、面试与交付</a></details><h1>36｜模型适配器，换了模型，为什么界面少显示了最后两个字？</h1>
+<blockquote>
+<p>模拟模型把“20”和完成信号放在同一条消息里。本地服务先发“20”，再发一条空的结束消息。有人看到完成就退出，结果一种实现正常，另一种丢掉了正文。</p>
+</blockquote>
+<p>先读 <a href="stream.html">第 13 章</a> 与 <a href="registry.html">第 35 章</a>。用 Python 3.10+ 标准库把两种输入格式转为同一套事件。样本是本地构造的字典，选取 Ollama generate 的部分字段，不需要下载模型或启动服务。</p>
+<h2 id="s0">🟢 基础篇 · 给两个不同的窗口配一位翻译</h2>
+<p>用户希望看见输入中的文字逐步出现，最后知道是完成、被截断还是遇到错误。界面没有必要了解每个提供方把文字藏在哪个字段里。适配器负责把外部格式翻译成系统能识别的事件，同时保留会影响后续决策的差异。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>例子</th>
+<th>谁使用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>提供方 Provider</td>
+<td>教学模拟源 mock、本地 Ollama 服务</td>
+<td>路由层选择获准的目标</td>
+</tr>
+<tr>
+<td>帧 Frame</td>
+<td>本课指已解码的一条字典记录</td>
+<td>适配器读取</td>
+</tr>
+<tr>
+<td>增量 delta</td>
+<td>本次新产生的一段文字</td>
+<td>前台追加展示</td>
+</tr>
+<tr>
+<td>结束 end</td>
+<td>原始停止原因，如 stop、length</td>
+<td>运行框架决定是否需要续写或核验</td>
+</tr>
+<tr>
+<td>错误 error</td>
+<td>提供方报错、字段错误或缺少终止消息</td>
+<td>调度与观测系统分类处理</td>
+</tr>
+</tbody>
+</table></div>
+<p>对远端云接口、本机模型服务、企业私有部署，通常要分别管理地址、认证、模型名和数据边界。它们完全可能采用相同协议。同样的 JSON 形状也不能证明它们有同样的隐私保护。</p>
+<h2 id="s1">🔵 原理篇 · 让三种不同的结局保持可区分</h2>
+<p>本课只处理一条纯文本回复，收到第一条终止记录就结束。先写出调用方要求，再决定翻译顺序。</p>
+<pre data-label="文本"><code class="language-text">mock     {text=&quot;20&quot;, done=True, done_reason=&quot;stop&quot;}
+ollama   {response=&quot;20&quot;, done=False} → {response=&quot;&quot;, done=True, done_reason=&quot;stop&quot;}
+统一后    delta(&quot;20&quot;) → end(&quot;stop&quot;)
+</code></pre>
+<p>若先判断 done 再提取文字，mock 会漏掉 20。如果把“没有下一帧”解释成正常完成，Ollama 第二帧丢失后又会误报成功。所以每帧按错误、字段类型、非空文字、结束状态的顺序处理。收到空文字不意味着生成结束。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>观察到的证据</th>
+<th>应输出什么</th>
+<th>可否直接宣布任务成功</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>done 为真，原因 stop</td>
+<td>end、stop</td>
+<td>仍需检查业务内容</td>
+</tr>
+<tr>
+<td>done 为真，原因 length</td>
+<td>end、length</td>
+<td>可能被长度上限截断</td>
+</tr>
+<tr>
+<td>done 为真，没给原因</td>
+<td>end、unspecified</td>
+<td>原因未知，按业务要求核对</td>
+</tr>
+<tr>
+<td>输入耗尽但一直没看见 done</td>
+<td>error、incomplete</td>
+<td>保留部分文本并标记未完成</td>
+</tr>
+</tbody>
+</table></div>
+<p>统一接口还要讲清增量与累计文本的区别。假设两帧是“2”和“20”，在增量协议里拼接为“220”，在累计协议里最终是“20”。不能凭某两条消息的样子猜测协议。</p>
+<section id="lab" data-lab="adapters"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>识别</span><span data-node="1"><i>2</i>增量</span><span data-node="2"><i>3</i>终态</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/adapters.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_adapters.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">[(&#x27;delta&#x27;, &#x27;20&#x27;), (&#x27;end&#x27;, &#x27;stop&#x27;)]
+[(&#x27;delta&#x27;, &#x27;20&#x27;), (&#x27;end&#x27;, &#x27;stop&#x27;)]
+[(&#x27;delta&#x27;, &#x27;20&#x27;), (&#x27;error&#x27;, &#x27;incomplete&#x27;)]
+</code></pre>
+<p>前两行输入帧数不同，业务事件相同。第三行只省略了 Ollama 的结束帧，已经显示的文字可以暂留，任务状态却要变成未完成。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–7 行 · 定义界面真正需要的事件</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Event</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">kind</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">value</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　导入 dataclass。</li>
+<li><strong>4–7 行</strong>　冻结的 Event 存放类别和值。delta 的值是新增文本，end 的值是原因，error 的值是诊断信息。</li>
+</ul>
+<h4>第 10–19 行 · 先处理未知格式和明确错误</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="10"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">adapt</span><span class="tok-p">(</span><span class="tok-n">provider</span><span class="tok-p">,</span> <span class="tok-n">frames</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">if</span> <span class="tok-n">provider</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;mock&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown provider&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">for</span> <span class="tok-n">frame</span> <span class="tok-ow">in</span> <span class="tok-n">frames</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">frame</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad frame&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>            <span class="tok-k">return</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">if</span> <span class="tok-s2">&quot;error&quot;</span> <span class="tok-ow">in</span> <span class="tok-n">frame</span><span class="tok-p">:</span>
+</span></span><span data-line="18"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-n">frame</span><span class="tok-p">[</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">]))</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">return</span>
+</span></span></code></pre>
+<ul>
+<li><strong>10–12 行</strong>　adapt 是生成器，只有消费它时才开始执行。未知提供方是调用配置错误，直接报告。</li>
+<li><strong>13–16 行</strong>　逐条读取已经解码的帧。yield 先交出一个事件，调用者再次取值时继续运行，return 结束迭代。</li>
+<li><strong>17–19 行</strong>　若提供方明确报错，保留错误内容并停止。真实接入在展示前还要脱敏。</li>
+</ul>
+<h4>第 20–27 行 · 找到正文，先交出最后一段</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="20"><span>        <span class="tok-n">field</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;text&quot;</span> <span class="tok-k">if</span> <span class="tok-n">provider</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;mock&quot;</span> <span class="tok-k">else</span> <span class="tok-s2">&quot;response&quot;</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-n">frame</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">field</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">done</span> <span class="tok-o">=</span> <span class="tok-n">frame</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">str</span> <span class="tok-ow">or</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">done</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">bool</span><span class="tok-p">:</span>
+</span></span><span data-line="24"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad frame&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">return</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">if</span> <span class="tok-n">text</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;delta&quot;</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>20 行</strong>　根据已知协议选择字段，不能把另一个提供方的同名字段当作兜底。</li>
+<li><strong>21–25 行</strong>　正文必须是字符串，done 必须是真正的布尔值。文字 &quot;false&quot; 在 Python 条件中会被当作真值，因此要严格检查。</li>
+<li><strong>26–27 行</strong>　只发非空增量，即使同一帧含有结束信号也先保留本段文字。</li>
+</ul>
+<h4>第 28–35 行 · 区分明确结束与流中断</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="28"><span>        <span class="tok-k">if</span> <span class="tok-n">done</span><span class="tok-p">:</span>
+</span></span><span data-line="29"><span>            <span class="tok-n">reason</span> <span class="tok-o">=</span> <span class="tok-n">frame</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;done_reason&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;unspecified&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>            <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">reason</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">str</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">reason</span><span class="tok-p">:</span>
+</span></span><span data-line="31"><span>                <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad reason&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>                <span class="tok-k">return</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">,</span> <span class="tok-n">reason</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>            <span class="tok-k">return</span>
+</span></span><span data-line="35"><span>    <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;incomplete&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>28–29 行</strong>　只有 done 为真才读结束原因。缺失时使用专门的未知标记。</li>
+<li><strong>30–32 行</strong>　原因字段存在但类型不对或为空，明确报告格式错误。</li>
+<li><strong>33–34 行</strong>　发出唯一的结束事件并停止。</li>
+<li><strong>35 行</strong>　若循环自然耗尽，说明没有等到结束帧，报告 incomplete。</li>
+</ul>
+<h4>第 38–43 行 · 固定内容，只改变帧结构</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="38"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="39"><span>    <span class="tok-n">demo</span> <span class="tok-o">=</span> <span class="tok-p">[{</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done_reason&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">}]</span>
+</span></span><span data-line="40"><span>    <span class="tok-n">local</span> <span class="tok-o">=</span> <span class="tok-p">[{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">False</span><span class="tok-p">},</span>
+</span></span><span data-line="41"><span>             <span class="tok-p">{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done_reason&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">}]</span>
+</span></span><span data-line="42"><span>    <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">frames</span> <span class="tok-ow">in</span> <span class="tok-p">((</span><span class="tok-s2">&quot;mock&quot;</span><span class="tok-p">,</span> <span class="tok-n">demo</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-n">local</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-n">local</span><span class="tok-p">[:</span><span class="tok-mi">1</span><span class="tok-p">])):</span>
+</span></span><span data-line="43"><span>        <span class="tok-nb">print</span><span class="tok-p">([(</span><span class="tok-n">e</span><span class="tok-o">.</span><span class="tok-n">kind</span><span class="tok-p">,</span> <span class="tok-n">e</span><span class="tok-o">.</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">e</span> <span class="tok-ow">in</span> <span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">frames</span><span class="tok-p">)])</span>
+</span></span></code></pre>
+<ul>
+<li><strong>38–39 行</strong>　模拟源把文字和停止原因放在同一帧。</li>
+<li><strong>40–41 行</strong>　本地服务样本多出一帧，最后的 response 为空。</li>
+<li><strong>42–43 行</strong>　第三次用切片去掉终止帧，打印每次实际交出的类别与值。</li>
+</ul>
+<h3 id="project">项目练习 · 把同一段话分成两次发出</h3>
+<p>保存为 <code>compare_events.py</code>，运行 <code>python -B compare_events.py</code>。把最后一个数字和长度上限放在同一帧，看能否保留这两项证据。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.adapters</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">adapt</span>
+
+<span class="tok-n">frames</span> <span class="tok-o">=</span> <span class="tok-p">[</span>
+    <span class="tok-p">{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;2&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">False</span><span class="tok-p">},</span>
+    <span class="tok-p">{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;0&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done_reason&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;length&quot;</span><span class="tok-p">},</span>
+<span class="tok-p">]</span>
+<span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-n">frames</span><span class="tok-p">))</span>
+<span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">(</span><span class="tok-n">e</span><span class="tok-o">.</span><span class="tok-n">value</span> <span class="tok-k">for</span> <span class="tok-n">e</span> <span class="tok-ow">in</span> <span class="tok-n">events</span> <span class="tok-k">if</span> <span class="tok-n">e</span><span class="tok-o">.</span><span class="tok-n">kind</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;delta&quot;</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">])</span>
+<span class="tok-k">assert</span> <span class="tok-n">text</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;20&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">]</span><span class="tok-o">.</span><span class="tok-n">kind</span><span class="tok-p">,</span> <span class="tok-n">events</span><span class="tok-p">[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">]</span><span class="tok-o">.</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;length&quot;</span><span class="tok-p">)</span>
+</code></pre>
+<p>结果应同时含有 20 和 length。再把最后一帧改成 <code>{&quot;error&quot;: &quot;busy&quot;}</code>。此时只会得到“2”和一个错误，原来的成功断言应该失败。不要仅把 length 改写成 stop 来通过测试。</p>
+<h2 id="s3">🟠 进阶篇 · 沿 Ollama 原始类型定位字段</h2>
+<p>查看 <a href="https://github.com/ollama/ollama/blob/0f3f9e353df96d4cfc40ac19114c782a57fe30f5/api/types.go#L440-L461">Ollama v0.6.5 的 GenerateResponse 第 440–461 行</a>。Response 是输出文本，Done 是完成标志，DoneReason 带有 omitempty，因此调用者可能看不到该键。再读 <a href="https://github.com/ollama/ollama/blob/0f3f9e353df96d4cfc40ac19114c782a57fe30f5/api/types.go#L190-L208">ChatResponse 第 190–208 行</a>，聊天接口把结果放在 Message 中，统计信息另有字段。若把聊天帧发给本课的 generate 适配器，正确行为是拒绝错误形状。</p>
+<p>执行 <code>python -B -m pdb labs/adapters.py</code>，输入 <code>b 26</code>、<code>c</code>、<code>p (provider, text, done)</code>。第一次应是 mock、20、True。再输入 <code>c</code> 和相同的打印命令，第二次为 ollama、20、False。文字相同，结束标志不同。使用 <code>q</code> 退出。</p>
+<p>若输出重复，先确认上游返回增量还是累计值，再核对调用重试时是否重放了旧帧。若界面卡在“生成中”，先查看是否已经收到 done，再追踪生成器是否被完整消费。真实网络超时应由传输层转换成明确失败事件，本课只演示输入耗尽与样本报错。</p>
+<h2 id="s4">🔴 架构篇 · 对齐语义，还要保留差异</h2>
+<p>把一套模型接入拆成四层。配置决定模型和端点，传输层处理连接、取消和字节流，适配器解析协议字段，运行框架记录轨迹并决定下一步。工具调用、图片、推理内容和用量统计若未实现，应该显式说明支持范围。自由文本不能自动升级成工具指令。</p>
+<p>假设每次生成 100 段各 10 个字符的内容。增量传输共 1000 个字符，若每次都发累计文本则需 10 × (1 + 2 + … + 100) = 50,500 个字符。这里没有计入编码和协议头，不能当作网络字节数。输出较长时要控制缓冲、展示刷新频率和阻塞队列。</p>
+<p>上线前使用同一组成功、截断、中断、畸形与错误样本对照两版适配器。保留原始错误类别与请求编号，诊断信息按需脱敏。新版本误报完成时回滚解析逻辑，保留已经发生的外部动作记录。私有端点不可用时是否允许改走云端，必须由单独的路由和授权规则决定。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　为什么发现 done=True 还不能立刻 return？</li>
+<li><strong>L2</strong>　两帧分别为“2”和“20”，增量与累计协议的最终文本分别是什么？</li>
+<li><strong>L3</strong>　让模拟源和 Ollama 样本都返回“25”，核对事件序列。</li>
+<li><strong>L4</strong>　已经看到了答案但没有结束帧，该记录什么证据？</li>
+<li><strong>L5</strong>　如何为新提供方设计一组接入检查？</li>
+</ul>
+<p><a href="adapters-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Event</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">kind</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">value</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">adapt</span><span class="tok-p">(</span><span class="tok-n">provider</span><span class="tok-p">,</span> <span class="tok-n">frames</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">if</span> <span class="tok-n">provider</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;mock&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown provider&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">for</span> <span class="tok-n">frame</span> <span class="tok-ow">in</span> <span class="tok-n">frames</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">frame</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad frame&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>            <span class="tok-k">return</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">if</span> <span class="tok-s2">&quot;error&quot;</span> <span class="tok-ow">in</span> <span class="tok-n">frame</span><span class="tok-p">:</span>
+</span></span><span data-line="18"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-n">frame</span><span class="tok-p">[</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">]))</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">return</span>
+</span></span><span data-line="20"><span>        <span class="tok-n">field</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;text&quot;</span> <span class="tok-k">if</span> <span class="tok-n">provider</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;mock&quot;</span> <span class="tok-k">else</span> <span class="tok-s2">&quot;response&quot;</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-n">frame</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">field</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">done</span> <span class="tok-o">=</span> <span class="tok-n">frame</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;done&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">str</span> <span class="tok-ow">or</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">done</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">bool</span><span class="tok-p">:</span>
+</span></span><span data-line="24"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad frame&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">return</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">if</span> <span class="tok-n">text</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;delta&quot;</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>        <span class="tok-k">if</span> <span class="tok-n">done</span><span class="tok-p">:</span>
+</span></span><span data-line="29"><span>            <span class="tok-n">reason</span> <span class="tok-o">=</span> <span class="tok-n">frame</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;done_reason&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;unspecified&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>            <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">reason</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">str</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">reason</span><span class="tok-p">:</span>
+</span></span><span data-line="31"><span>                <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad reason&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="32"><span>                <span class="tok-k">return</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">,</span> <span class="tok-n">reason</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>            <span class="tok-k">return</span>
+</span></span><span data-line="35"><span>    <span class="tok-k">yield</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;incomplete&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>
+</span></span><span data-line="37"><span>
+</span></span><span data-line="38"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="39"><span>    <span class="tok-n">demo</span> <span class="tok-o">=</span> <span class="tok-p">[{</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done_reason&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">}]</span>
+</span></span><span data-line="40"><span>    <span class="tok-n">local</span> <span class="tok-o">=</span> <span class="tok-p">[{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">False</span><span class="tok-p">},</span>
+</span></span><span data-line="41"><span>             <span class="tok-p">{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done_reason&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">}]</span>
+</span></span><span data-line="42"><span>    <span class="tok-k">for</span> <span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">frames</span> <span class="tok-ow">in</span> <span class="tok-p">((</span><span class="tok-s2">&quot;mock&quot;</span><span class="tok-p">,</span> <span class="tok-n">demo</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-n">local</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-n">local</span><span class="tok-p">[:</span><span class="tok-mi">1</span><span class="tok-p">])):</span>
+</span></span><span data-line="43"><span>        <span class="tok-nb">print</span><span class="tok-p">([(</span><span class="tok-n">e</span><span class="tok-o">.</span><span class="tok-n">kind</span><span class="tok-p">,</span> <span class="tok-n">e</span><span class="tok-o">.</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">e</span> <span class="tok-ow">in</span> <span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-n">name</span><span class="tok-p">,</span> <span class="tok-n">frames</span><span class="tok-p">)])</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.adapters</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Event</span><span class="tok-p">,</span> <span class="tok-n">adapt</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">AdapterTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_equivalent</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-n">expected</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;delta&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">),</span> <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">)]</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;mock&quot;</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-o">=</span><span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-n">done</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">done_reason</span><span class="tok-o">=</span><span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">)])),</span> <span class="tok-n">expected</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>        <span class="tok-n">frames</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">response</span><span class="tok-o">=</span><span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-n">done</span><span class="tok-o">=</span><span class="tok-kc">False</span><span class="tok-p">),</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">response</span><span class="tok-o">=</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-n">done</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">done_reason</span><span class="tok-o">=</span><span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">)]</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-n">frames</span><span class="tok-p">)),</span> <span class="tok-n">expected</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_incomplete</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;mock&quot;</span><span class="tok-p">,</span> <span class="tok-p">[])),</span> <span class="tok-p">[</span><span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;incomplete&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">response</span><span class="tok-o">=</span><span class="tok-s2">&quot;2&quot;</span><span class="tok-p">,</span> <span class="tok-n">done</span><span class="tok-o">=</span><span class="tok-kc">False</span><span class="tok-p">)]))[</span><span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">],</span>
+</span></span><span data-line="15"><span>                         <span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;incomplete&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_reason</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">for</span> <span class="tok-n">reason</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;length&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">response</span><span class="tok-o">=</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-n">done</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">done_reason</span><span class="tok-o">=</span><span class="tok-n">reason</span><span class="tok-p">)])),</span>
+</span></span><span data-line="20"><span>                             <span class="tok-p">[</span><span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">,</span> <span class="tok-n">reason</span><span class="tok-p">)])</span>
+</span></span><span data-line="21"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;mock&quot;</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-o">=</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-n">done</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)])),</span>
+</span></span><span data-line="22"><span>                         <span class="tok-p">[</span><span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;end&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;unspecified&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="23"><span>
+</span></span><span data-line="24"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_provider_error</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">frames</span> <span class="tok-o">=</span> <span class="tok-p">[{</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;busy&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;late&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">}]</span>
+</span></span><span data-line="26"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-n">frames</span><span class="tok-p">)),</span> <span class="tok-p">[</span><span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;busy&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_bad_frame</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">for</span> <span class="tok-n">frame</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-p">{},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">False</span><span class="tok-p">},</span>
+</span></span><span data-line="30"><span>                      <span class="tok-p">{</span><span class="tok-s2">&quot;response&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;false&quot;</span><span class="tok-p">},</span> <span class="tok-p">{</span><span class="tok-s2">&quot;text&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;ok&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">:</span> <span class="tok-kc">False</span><span class="tok-p">}):</span>
+</span></span><span data-line="31"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;ollama&quot;</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-n">frame</span><span class="tok-p">])),</span> <span class="tok-p">[</span><span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad frame&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="32"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;mock&quot;</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-o">=</span><span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-n">done</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">done_reason</span><span class="tok-o">=</span><span class="tok-kc">None</span><span class="tok-p">)])),</span>
+</span></span><span data-line="33"><span>                         <span class="tok-p">[</span><span class="tok-n">Event</span><span class="tok-p">(</span><span class="tok-s2">&quot;error&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bad reason&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="34"><span>
+</span></span><span data-line="35"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_unknown</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="36"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>            <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">adapt</span><span class="tok-p">(</span><span class="tok-s2">&quot;other&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]))</span>
+</span></span></code></pre>
+</details><a class="primary" href="pool.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>
