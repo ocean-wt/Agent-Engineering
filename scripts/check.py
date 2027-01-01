@@ -64,7 +64,7 @@ for name in git("ls-files", "-z").decode("utf8").split("\0"):
             if token.type == "fence":
                 if token.info == "json":
                     json.loads(token.content)
-                if token.info == "python":
+                if token.info in ("python", "python exercise"):
                     ast.parse(token.content, filename=name)
 
 index = json.loads(files["docs/search.js"].removeprefix("window.bookIndex="))
@@ -93,12 +93,21 @@ for track in state["tracks"]:
     require(item["status"] == catalog[key]["status"] == "review", key)
     article, lab, tests, answers = (files[item[k]] for k in ("article", "lab", "test", "answers"))
     require(article.startswith("# " + key) and lab and tests, key)
+    lines = lab.splitlines()
+    shown = []
+    for start, end, block in re.findall(
+            r"#### 第 (\d+)–(\d+) 行 · [^\n]+\n\n```python source\n(.*?)\n```", article, re.S):
+        a, b = int(start), int(end)
+        require(block.splitlines() == lines[a-1:b], f"Source drift {key} lines {a}-{b}")
+        shown.extend(n for n in range(a, b+1) if lines[n-1].strip())
+    require(shown == [n for n, line in enumerate(lines, 1) if line.strip()], f"Coverage {key}")
+    require("```python exercise" in answers, f"Missing exercise {key}")
     for level in ("基础篇", "原理篇", "实践篇", "进阶篇", "架构篇"):
         require(level in article, f"Missing {level} in {key}")
     for i in range(1, 6):
         require(f"L{i}" in article and f"L{i}" in answers, f"Missing L{i} in {key}")
     html = item["article"].replace(".md", ".html")
-    require({"lab", "code", "test"} <= pages[html].ids, html)
+    require({"lab", "walk", "code", "test"} <= pages[html].ids, html)
 require(review == {k for k in catalog if catalog[k]["status"] != "planned"}, "Review mismatch")
 require(len(pages) == data["state/verification.yaml"]["local"]["browser"]["pages"], "Page count")
 for asset in ("app.js", "style.css"):

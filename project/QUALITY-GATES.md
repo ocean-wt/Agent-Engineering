@@ -16,6 +16,6 @@
 
 1. 在对应 Worktree 运行该专题的 unittest，检查成功、拒绝和失败路径。合并到 main 后重跑 `python -B -m unittest discover -s tests -v`。
 2. 按[建站说明](../website/README.md)准备依赖，重建站点。运行 `node --check website/app.js`。在桌面和手机宽度逐页检查，试用搜索、主题、场景切换、下一步、重置和代码展开。
-3. 显式暂存本次改动，运行 `git diff --cached --check` 和 `python -B scripts/check.py`。脚本读取 Git 索引中的字节，检查 UTF-8 与异常问号、链接、章节编号、层级与答案、状态文件、示例语法及站点资源。重新构建后用 `git diff --exit-code -- docs` 确认发布文件一致。
+3. 显式暂存本次改动，运行 `git diff --cached --check` 和 `python -B scripts/check.py`。脚本读取 Git 索引中的字节，检查 UTF-8 与异常问号、链接、章节编号、层级与答案、状态文件、示例语法及站点资源。脚本也会逐段比较正文行号、代码和实验文件中的非空行。手动检查三份题解中标记为 `python exercise` 的程序并分别运行。重新构建后用 `git diff --exit-code -- docs` 确认发布文件一致。
 4. 复核引用版本、权限、个人信息及成本。原始资料、临时数据库、凭据和缓存不得提交。失败先修复再复测，待验证项显式标注，禁止将模拟结果作为实测数据。
 5. 仅推送已核对的 main。确认远端提交和站点入口，评审版停在 Phase 4 等待用户意见。发现发布问题可用新的修正提交恢复，不重写共享历史。

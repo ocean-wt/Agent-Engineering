@@ -34,6 +34,43 @@ with TemporaryDirectory(dir=&quot;.local/tmp&quot;) as folder:
         raise AssertionError(&quot;必须拒绝输入变化&quot;)
 </code></pre>
 <p>在初始化脚本中建表 <code>CREATE TABLE IF NOT EXISTS audit(job TEXT, kind TEXT, PRIMARY KEY(job,kind))</code>。在 ready 分支中，紧跟更新状态的语句执行 <code>db.execute(&quot;INSERT INTO audit VALUES (?, 'done')&quot;, (task,))</code>。提交前退出应为零事件，提交后和复跑均为一条。不要在该事务中再调用 executescript，以免意外改变提交边界。</p>
+<h3>给两个故障点做一次自动验收</h3>
+<p>将下面的代码保存为仓库根目录的 <code>check_recovery.py</code>，执行 <code>python -B check_recovery.py</code>。每次都新建独立实验库，不会碰之前保存的报告。外层程序把故障放进子进程，这样即使子进程立即退出，验收程序仍能查库。</p>
+<pre><code class="language-python">from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import sqlite3
+import subprocess
+import sys
+from labs.recovery import save
+
+def inspect(path):
+    with closing(sqlite3.connect(path)) as db:
+        row = db.execute(
+            &quot;SELECT phase, count(job) FROM jobs LEFT JOIN drafts ON id=job &quot;
+            &quot;GROUP BY id, phase&quot;
+        ).fetchone()
+        return row
+
+Path(&quot;.local/tmp&quot;).mkdir(parents=True, exist_ok=True)
+with TemporaryDirectory(dir=&quot;.local/tmp&quot;) as folder:
+    for mode, code, initial, first in [
+        (&quot;before&quot;, 21, (&quot;ready&quot;, 0), &quot;created&quot;),
+        (&quot;after&quot;, 22, (&quot;done&quot;, 1), &quot;reused&quot;),
+    ]:
+        path = Path(folder) / (mode + &quot;.sqlite&quot;)
+        child = subprocess.run(
+            [sys.executable, &quot;-B&quot;, &quot;labs/recovery.py&quot;, mode, &quot;--db&quot;, str(path)],
+            timeout=10,
+        )
+        assert child.returncode == code
+        assert inspect(path) == initial
+        assert save(path) == (first, &quot;pages=20&quot;)
+        assert save(path) == (&quot;reused&quot;, &quot;pages=20&quot;)
+        assert inspect(path) == (&quot;done&quot;, 1)
+        print(mode, initial, first, inspect(path))
+</code></pre>
+<p>预期第一行从 <code>('ready', 0)</code> 经 created 到 <code>('done', 1)</code>，第二行从 <code>('done', 1)</code> 经 reused 回到相同状态。扩展了审计表后，在 inspect 中另查 <code>SELECT count(*) FROM audit WHERE kind='done'</code>。本练习每个库只有一个任务，因此断言这个计数始终等于草稿数即可。多任务库还要按任务号分别核对。</p>
 <h2 id="s2">L4–L5 与面试</h2>
 <p>记录写事务申请和获得时刻、任务号、退出码与草稿计数。两个请求都成功时一个创建一个复用，锁忙超时只说明本次未获得写机会。核对已提交结果后再决定重试。外发状态未知显示最后确认时间、收件对象摘要和核对入口，暂停自动重发。对端没有幂等能力时更换本地数据库依然无法收回已发送的邮件。设计评审要看人工接管、重放范围、权限变化与审计证据。</p>
 <p><a href="recovery.html">返回题目</a></p>

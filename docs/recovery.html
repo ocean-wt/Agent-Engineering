@@ -12,17 +12,25 @@
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
 </div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
-    <a href="loop.html" >14　任务循环</a><a href="recovery.html" aria-current=page>31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#s0">🟢 基础篇 · 把“没有消息”和“没有发生”分开</a><a href="#s1">🔵 原理篇 · 先找可能断电的缝隙</a><a href="#s2">🟡 实践篇 · 在两条指令之间把进程停掉</a><a href="#s3">🟠 进阶篇 · 把业务记录和框架检查点区分开</a><a href="#s4">🔴 架构篇 · 本地事务跨不过哪条边界</a><a href="#s5">自测、面试与交付</a></nav></aside>
-    <article><div class="eyebrow">实验 02　/　Harness Core　 ·　 CH.31</div><h1>31｜Harness Core：程序崩溃后，怎样只留一份草稿</h1>
+    <a href="loop.html" >14　任务循环</a><a href="recovery.html" aria-current=page>31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把“没有消息”和“没有发生”分开</a><a href="#s1">🔵 原理篇 · 先找可能断电的缝隙</a><a href="#s2">🟡 实践篇 · 在两条指令之间把进程停掉</a><a href="#s3">🟠 进阶篇 · 把业务记录和框架检查点区分开</a><a href="#s4">🔴 架构篇 · 本地事务跨不过哪条边界</a><a href="#s5">自测、面试与交付</a></nav></aside>
+    <article><div class="eyebrow">实验 02　/　Harness Core　 ·　 CH.31</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 把“没有消息”和“没有发生”分开</a><a href="#s1">🔵 原理篇 · 先找可能断电的缝隙</a><a href="#s2">🟡 实践篇 · 在两条指令之间把进程停掉</a><a href="#s3">🟠 进阶篇 · 把业务记录和框架检查点区分开</a><a href="#s4">🔴 架构篇 · 本地事务跨不过哪条边界</a><a href="#s5">自测、面试与交付</a></details><h1>31｜Harness Core：程序崩溃后，怎样只留一份草稿</h1>
 <blockquote>
 <p>任务耗时两小时，助手在最后一次保存时突然退出。界面没有收到“已保存”。再按一次，会不会出现两份报告？我们让一个真实的 Python 子进程在两个位置退出，再从数据库确认发生了什么。</p>
 </blockquote>
 <p><strong>准备</strong>　Lab 2。需要 Python 3.10 以上及内置 sqlite3 模块。使用本地磁盘，零 API 费用。示例的退出命令会直接结束当前 Python 进程，请按下文在终端单独启动脚本，不要将故障分支粘进正在工作的 Notebook。两小时是场景设定，实验只需几秒。</p>
 <h2 id="s0">🟢 基础篇 · 把“没有消息”和“没有发生”分开</h2>
+<p>第一次打开终端，先按<a href="loop.html">第 14 章的操作说明</a>找到仓库根目录。没有安装数据库软件也可以做本课。运行 <code>python -B -c &quot;import sqlite3; print(sqlite3.sqlite_version)&quot;</code>，能打印一串版本号就具备了实验条件。网页学习者可先用纸画出下面的两张表，分别回放两个退出场景。</p>
+<h3 id="part1">一分钟实验 · 什么会随着窗口消失</h3>
+<p>在同一个终端先后执行下面两条命令。每行都会启动一个新的 Python 进程。</p>
+<pre><code class="language-bash">python -B -c &quot;pages = 20; print(pages)&quot;
+python -B -c &quot;print('pages' in globals())&quot;
+</code></pre>
+<p>第一行输出 20，第二行输出 False。<code>globals()</code> 列出这次运行中的全局名字。两次命令即使在同一个窗口里，也不会自动继承上一次的 Python 变量。要让第二次调用接着做，必须把必要的事实交给能跨进程保留它们的载体。SQLite 把表保存在磁盘文件里，稍后可以用编号重新打开查询。</p>
+<p>数据库中的“表”像有固定列名的登记册。一行代表一条记录，SQL 是用来操作这些记录的语言。下面这节课只用到四个动作，即建表 CREATE、增加一行 INSERT、读取 SELECT 和修改 UPDATE。</p>
 <p>你在取件柜寄了一份纸质报告。柜门关闭后，机器应该打印收据。恰好此时没纸了。你手上没有收据，但柜子里可能已有报告。正确做法是查原单号。盲目再寄一份，可能造成重复。</p>
 <p>程序运行时，内存里的变量随进程结束而消失。数据库可以在磁盘上保存一条记录，让下一次启动知道工作进行到哪一步。<strong>检查点（Checkpoint）</strong> 是重建后续工作所需的最少可靠状态。<strong>恢复（Resume）</strong> 是从这些记录决定下一步。这里不用恢复 Python 的每个局部变量，只需恢复任务 ID、页数、阶段和已提交的草稿。</p>
 <p><strong>幂等性（Idempotency）</strong> 指相同业务请求重复执行时预期效果保持一致。第一次返回 created，重试返回 reused，两次文字不同，草稿仍只有一份。若用户真的想再建一份，就要分配新的业务编号。</p>
-<h3>新手先读懂两张表</h3>
+<h3 id="part2">新手先读懂两张表</h3>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
 <thead>
 <tr>
@@ -57,7 +65,42 @@
              └─ 正常返回   返回 created
 </code></pre>
 <p>对本实验，持久状态只允许两种组合。ready 对应零份草稿，done 对应一份内容匹配的草稿。可以逐项检查这条 <strong>不变量（Invariant）</strong>。若发现 done 却无草稿，说明数据损坏或契约遭到破坏，不能悄悄生成一份新内容掩盖故障。</p>
-<h3>为什么两个 Worker 不能都先读再写</h3>
+<h3 id="part3">用四种组合推导写入顺序</h3>
+<p>先假设任务号已经登记成功，数据库正常，只有本课程序能改表。阶段有两种，草稿数也有两种，两两组合得到四格。把下表的最后一列遮住，试着替接手的人作决定。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>另一个连接看到的阶段</th>
+<th>已提交草稿数</th>
+<th>可以怎么做</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ready</td>
+<td>0</td>
+<td>还没交付，可以尝试创建</td>
+</tr>
+<tr>
+<td>ready</td>
+<td>1</td>
+<td>状态落后，先核对原因。盲目插入会违反主键约束</td>
+</tr>
+<tr>
+<td>done</td>
+<td>0</td>
+<td>状态超前，无法交付承诺的结果，停止并查记录</td>
+</tr>
+<tr>
+<td>done</td>
+<td>1</td>
+<td>再核对内容与输入，匹配后可复用</td>
+</tr>
+</tbody>
+</table></div>
+<p>如果把两次写入分别提交，先写哪一张表，都必然在中间暴露一格异常组合。把两次写入放进同一笔事务后，对其他常规连接可见的状态直接从第一格跳到最后一格。写入进程内部仍要分两步做，事务保证的是两步作为一个整体提交。</p>
+<p><strong>再问一步，为什么不把登记也塞进这笔事务？</strong> 如果进程退出后仍有可靠队列保留请求，可以由队列重新送达。在本课中，另一个进程需要从数据库知道未完成的任务，因此先独立登记。若在登记前就退出，数据库里根本没有这条任务，必须由发起人或上游再次提供输入。</p>
+<h3 id="part4">为什么两个 Worker 不能都先读再写</h3>
 <p>Worker 是领取任务的执行进程。甲乙可能几乎同时读到 ready。SQLite 的 <code>BEGIN IMMEDIATE</code> 在读取这次决策所需的记录前先申请写事务。若甲先拿到，乙需等待甲提交，随后读取最新状态。示例最多等待锁约 3 秒。若仍繁忙，调用会报错，生产队列应有限重试并记录锁等待。</p>
 <p>这套做法适合很短的本地写入。把两小时模型推理放在写事务里，会让其他写任务排队。先在事务外准备输入，提交时只做短小、确定的状态变更。</p>
 <section id="lab" data-lab="recovery"><div class="titleline"><h2>交互实验</h2>
@@ -67,20 +110,34 @@
         <button type="button" class="primary" id="next">下一步 →</button></div>
         <div class="path"><span data-node="0"><i>1</i>登记</span><span data-node="1"><i>2</i>事务</span><span data-node="2"><i>3</i>回执</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 在两条指令之间把进程停掉</h2>
 <p>在仓库根目录运行。每组使用不同的任务编号。重复整组实验时把编号换成未使用的新值。已完成任务不会再走首次插入的分支，所以第二次运行 before 可能直接显示 reused。</p>
-<h3>实验 A，提交前退出</h3>
+<h3 id="part5">实验 A，提交前退出</h3>
 <pre><code class="language-bash">python labs/recovery.py before --task sample-a
 python labs/recovery.py none --task sample-a
 python labs/recovery.py none --task sample-a
 </code></pre>
 <p>第一条故意退出，退出码 21，没有正常输出。PowerShell 可立即查看 <code>$LASTEXITCODE</code>，Bash 查看 <code>$?</code>。第二条打印 <code>created pages=20</code>，第三条打印 <code>reused pages=20</code>。若终端设置了遇错停止，分开运行。</p>
-<h3>实验 B，提交后丢失回执</h3>
+<h3 id="part6">实验 B，提交后丢失回执</h3>
 <pre><code class="language-bash">python labs/recovery.py after --task sample-b
 python labs/recovery.py none --task sample-b
 python -m unittest discover -s tests -p test_recovery.py -v
 </code></pre>
 <p>第一条的退出码是 22。第二条直接得到 <code>reused pages=20</code>。两组的首次执行都没有打印成功消息，恢复动作却不同。判断依据来自已提交事实。</p>
-<h3>实验 C，在恢复前检查磁盘</h3>
-<p>另选新编号分别执行 before 和 after，先别运行 none。然后在项目根目录进入 <code>python</code> 解释器，输入下列代码。数据库 URI 使用只读模式，路径拼错时会失败，避免打开一份新的空库。</p>
+<h3 id="part7">实验 C，把两个时间点放在同一张表里</h3>
+<p>这次用另一个文件，避免把 A 和 B 两组记录混进来。每行都要单独执行。若已跑过这一组，请把下面所有 <code>compare-01.sqlite</code> 一起换成未使用的名字。先不要运行 none。</p>
+<pre><code class="language-bash">python -B labs/recovery.py before --db .local/artifacts/compare-01.sqlite --task left
+python -B labs/recovery.py after --db .local/artifacts/compare-01.sqlite --task right
+python -B -c &quot;import sqlite3; db=sqlite3.connect('file:.local/artifacts/compare-01.sqlite?mode=ro',uri=True); print(db.execute('SELECT id, phase, body FROM jobs LEFT JOIN drafts ON id=job ORDER BY id').fetchall()); db.close()&quot;
+</code></pre>
+<p>第三行的预期结果如下。None 表示这一行没有匹配到草稿正文。</p>
+<pre><code class="language-text">[('left', 'ready', None), ('right', 'done', 'pages=20')]
+</code></pre>
+<p>现在再运行下面两条命令。先用手指指着上表，预测哪一行会改变。</p>
+<pre><code class="language-bash">python -B labs/recovery.py none --db .local/artifacts/compare-01.sqlite --task left
+python -B labs/recovery.py none --db .local/artifacts/compare-01.sqlite --task right
+</code></pre>
+<p>依次得到 <code>created pages=20</code> 和 <code>reused pages=20</code>。重新执行刚才的第三条查询，两条记录都会变成 done，各有一份草稿。这里改变的只有恢复请求，数据库和编号都保持原样。如果你把数据库文件名也换掉了，两次运行就不会共享记录。</p>
+<h3 id="part8">进一小步 · 自己写出草稿计数查询</h3>
+<p>回到实验 A 和 B 的默认数据库。另选新编号分别执行 before 和 after，先别运行 none。然后在项目根目录进入 <code>python</code> 解释器，输入下列代码。数据库 URI 使用只读模式，路径拼错时会失败，避免打开一份新的空库。</p>
 <pre><code class="language-python">import sqlite3
 db = sqlite3.connect(&quot;file:.local/artifacts/report.sqlite?mode=ro&quot;, uri=True)
 query = &quot;&quot;&quot;SELECT j.id, j.phase, count(d.job)
@@ -90,19 +147,108 @@ print(db.execute(query).fetchall())
 db.close()
 </code></pre>
 <p>LEFT JOIN 把没有草稿的任务也保留下来。<code>count(d.job)</code> 只数非空的草稿编号，若写成 <code>count(*)</code>，未匹配的那一行也会算进去。预期 before 对应 ready、0，after 对应 done、1。自动化测试在独立临时库内验证这两组结果和两个进程同时提交的情况。</p>
-<h3>逐段读懂实现</h3>
-<p>打开 <a href="#code">recovery.py</a>，按下面的顺序对照执行。</p>
-<ol>
-<li><code>Path(path).parent</code> 是数据库所在目录。<code>mkdir(parents=True, exist_ok=True)</code> 建好缺失的上级目录，已有目录可以继续使用。</li>
-<li><code>isolation_level=None</code> 在这里让 SQLite 处于自动提交模式，脚本手动划定业务事务。建表时加 IF NOT EXISTS，所以每次启动都可重新执行初始化。</li>
-<li><code>INSERT OR IGNORE</code> 首次写入任务与输入。如果已有任务就保留原值。紧接着在写事务中按 ID 重新读取并比较 pages，同一任务号从 20 变成 21 会抛出错误。真实系统还应绑定文件版本、用户、权限和目标位置。</li>
-<li><code>?</code> 代表值的占位符，<code>(task,)</code> 是只有一个元素的元组。让数据库驱动绑定值，不在 SQL 字符串里拼用户输入。</li>
-<li><code>phase == &quot;ready&quot;</code> 才插入。<code>os._exit(21)</code> 不执行正常的 finally 清理，下一连接会看到事务恢复后的数据库。提交之后的 <code>os._exit(22)</code> 则模拟调用方收不到回执。</li>
-<li>末尾依据进入事务时的 phase 选择 created 或 reused。这说明“这次做了什么”和“现在数据库里有什么”是两个问题。</li>
-</ol>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">recovery.py</a>，先在第 31 行画一条竖线。每遇到一次写入，就问自己“现在别的连接能看见吗？”这些片段来自同一个文件，只需运行上面的完整命令。</p>
+<h4>第 1–5 行 · 先分清四个工具</h4>
+<pre><code><span data-line="1">&quot;&quot;&quot;一次本地事务同时保存草稿和完成状态。仅模拟进程退出。&quot;&quot;&quot;
+</span><span data-line="2">import argparse
+</span><span data-line="3">import os
+</span><span data-line="4">import sqlite3
+</span><span data-line="5">from pathlib import Path
+</span></code></pre>
+<ul>
+<li><strong>1 行</strong>　文件说明限定了实验范围，只测试进程突然退出。</li>
+<li><strong>2 行</strong>　argparse 把终端参数交给程序。</li>
+<li><strong>3 行</strong>　os 提供直接结束进程的操作。这个动作只应发生在实验进程里。</li>
+<li><strong>4 行</strong>　sqlite3 负责和本地数据库对话，无需先搭建数据库服务器。</li>
+<li><strong>5 行</strong>　Path 把路径文字变成可以查找父目录、创建目录的对象。</li>
+</ul>
+<h4>第 8–18 行 · 打开文件，准备两张空表</h4>
+<pre><code><span data-line="8">def save(path, fault=&quot;none&quot;, task=&quot;report-01&quot;, pages=20):
+</span><span data-line="9">    path = Path(path)
+</span><span data-line="10">    path.parent.mkdir(parents=True, exist_ok=True)
+</span><span data-line="11">    db = sqlite3.connect(path, timeout=3, isolation_level=None)
+</span><span data-line="12">    try:
+</span><span data-line="13">        db.executescript(&quot;&quot;&quot;
+</span><span data-line="14">            CREATE TABLE IF NOT EXISTS jobs(
+</span><span data-line="15">                id TEXT PRIMARY KEY, pages INTEGER NOT NULL, phase TEXT NOT NULL);
+</span><span data-line="16">            CREATE TABLE IF NOT EXISTS drafts(
+</span><span data-line="17">                job TEXT PRIMARY KEY, body TEXT NOT NULL);
+</span><span data-line="18">        &quot;&quot;&quot;)
+</span></code></pre>
+<ul>
+<li><strong>8 行</strong>　函数接收保存位置、故障开关、任务号和页数。只有路径没有默认值，命令行在第 44 行提供它。</li>
+<li><strong>9–10 行</strong>　把位置转成路径对象，确保父目录存在。<code>parents=True</code> 会一并创建缺少的上层目录，<code>exist_ok=True</code> 接受已存在的目录。</li>
+<li><strong>11 行</strong>　connect 打开连接。文件不存在时常规连接会新建它。timeout=3 是遇到数据库锁时的等待设置，不能限制整个任务耗时。isolation_level=None 让本例自行发送开始事务的命令。</li>
+<li><strong>12–13 行</strong>　try 包住正常路径，配合末尾的 finally 做清理。executescript 一次执行一段包含多条 SQL 的文字。</li>
+<li><strong>14–15 行</strong>　若 jobs 不存在就建表。id 标识任务，pages 和 phase 不允许为空。SQL 中的 INTEGER 表示整数类型倾向，不能替代输入校验。</li>
+<li><strong>16–18 行</strong>　drafts 表用任务号作主键，每个正常任务号最多对应一份草稿。三引号结束后，右括号结束函数调用。</li>
+</ul>
+<h4>第 19–25 行 · 先登记，再取得写入机会</h4>
+<pre><code><span data-line="19">        # 先独立提交输入，重启时拒绝同一任务号下悄悄变更输入。
+</span><span data-line="20">        db.execute(&quot;INSERT OR IGNORE INTO jobs VALUES (?, ?, &#x27;ready&#x27;)&quot;, (task, pages))
+</span><span data-line="21">        db.execute(&quot;BEGIN IMMEDIATE&quot;)
+</span><span data-line="22">        original, phase = db.execute(
+</span><span data-line="23">            &quot;SELECT pages,phase FROM jobs WHERE id=?&quot;, (task,)).fetchone()
+</span><span data-line="24">        if original != pages:
+</span><span data-line="25">            raise ValueError(&quot;changed input&quot;)
+</span></code></pre>
+<ul>
+<li><strong>19–20 行</strong>　第一次把任务号、页数和 ready 登记下来。再次提交同一主键时忽略这次插入。问号留给驱动绑定实际值。此时还没进入后面的业务事务。</li>
+<li><strong>21 行</strong>　BEGIN IMMEDIATE 申请写事务。等到拿到写入机会才读状态，可以避免两个写入者都根据同一个旧状态作决定。</li>
+<li><strong>22–23 行</strong>　SELECT 只取该编号的 pages 和 phase。<code>(task,)</code> 中的逗号表示只有一个元素的元组。fetchone 取一行，拆成 original 与 phase。</li>
+<li><strong>24–25 行</strong>　对照这次传入的页数。相同任务号携带不同输入就拒绝，避免把之前的草稿交给另一个请求。异常会经过第 36–37 行。</li>
+</ul>
+<h4>第 26–33 行 · 一笔提交里有两个写操作</h4>
+<pre><code><span data-line="26">        if phase == &quot;ready&quot;:
+</span><span data-line="27">            db.execute(&quot;INSERT INTO drafts VALUES (?, ?)&quot;, (task, f&quot;pages={pages}&quot;))
+</span><span data-line="28">            if fault == &quot;before&quot;:
+</span><span data-line="29">                os._exit(21)  # 仅在独立实验进程中触发
+</span><span data-line="30">            db.execute(&quot;UPDATE jobs SET phase=&#x27;done&#x27; WHERE id=?&quot;, (task,))
+</span><span data-line="31">        db.commit()
+</span><span data-line="32">        if fault == &quot;after&quot;:
+</span><span data-line="33">            os._exit(22)
+</span></code></pre>
+<ul>
+<li><strong>26 行</strong>　只在读到 ready 时写新草稿。重试若读到 done，就跳到第 31 行。</li>
+<li><strong>27 行</strong>　把数值放进格式化字符串，得到 pages=20。这时当前连接能看到新行，另一连接还看不到这次插入。</li>
+<li><strong>28–29 行</strong>　before 故意在提交前以 21 退出。没有执行更新，也没有正常关闭连接。下次打开时未提交的效果不应存在。</li>
+<li><strong>30 行</strong>　把同一任务改成 done。草稿和状态都写了，此时仍未提交。</li>
+<li><strong>31 行</strong>　commit 使事务的结果一起生效。这里是判断恢复行为的分界线。</li>
+<li><strong>32–33 行</strong>　after 在提交成功后以 22 退出。即使调用者一字未收到，已提交的草稿仍在。</li>
+</ul>
+<h4>第 34–37 行 · 区分现有结果和本次动作</h4>
+<pre><code><span data-line="34">        body, = db.execute(&quot;SELECT body FROM drafts WHERE job=?&quot;, (task,)).fetchone()
+</span><span data-line="35">        return (&quot;created&quot; if phase == &quot;ready&quot; else &quot;reused&quot;, body)
+</span><span data-line="36">    finally:
+</span><span data-line="37">        db.close()
+</span></code></pre>
+<ul>
+<li><strong>34 行</strong>　再读草稿。<code>body,</code> 用逗号拆开只含一列的行。如果声称 done 却没有结果，拆包会失败，此时要调查一致性。</li>
+<li><strong>35 行</strong>　根据第 22 行读到的旧阶段返回 created 或 reused。更新数据库不会同步改变 Python 局部变量 phase。</li>
+<li><strong>36–37 行</strong>　正常返回或普通异常都会执行 finally，关闭连接。直接退出进程会跳过这里，所以恢复不能依赖 finally 一定执行。</li>
+</ul>
+<h4>第 40–47 行 · 把终端命令送进 save</h4>
+<pre><code><span data-line="40">if __name__ == &quot;__main__&quot;:
+</span><span data-line="41">    parser = argparse.ArgumentParser()
+</span><span data-line="42">    parser.add_argument(&quot;fault&quot;, nargs=&quot;?&quot;, choices=(&quot;none&quot;, &quot;before&quot;, &quot;after&quot;),
+</span><span data-line="43">                        default=&quot;none&quot;)
+</span><span data-line="44">    parser.add_argument(&quot;--db&quot;, default=&quot;.local/artifacts/report.sqlite&quot;)
+</span><span data-line="45">    parser.add_argument(&quot;--task&quot;, default=&quot;report-01&quot;)
+</span><span data-line="46">    args = parser.parse_args()
+</span><span data-line="47">    print(*save(args.db, args.fault, args.task))
+</span></code></pre>
+<ul>
+<li><strong>40–41 行</strong>　直接运行文件时构建命令行解析器。导入 save 做测试时跳过。</li>
+<li><strong>42–43 行</strong>　可选位置参数 fault 只接受 none、before、after，省略时正常保存。</li>
+<li><strong>44 行</strong>　指定默认数据库文件。路径从当前工作目录计算，在不同目录执行可能得到两份库。</li>
+<li><strong>45–46 行</strong>　读取任务编号和其他选项。换任务号意味着创建另一项业务请求。</li>
+<li><strong>47 行</strong>　<code>*</code> 把返回的一对值展开交给 print，中间以空格分隔。若没有走到这里，不能只凭终端空白判断结果。</li>
+</ul>
+<p><strong>反向追踪。</strong> 当你看到 reused，倒推第 35 行使用的 phase，再定位第 23 行取值和第 26 行跳过的写入。只靠重新执行一遍 INSERT 无法解释为什么返回了旧结果。</p>
 <p>实验验证的是本地进程退出和 SQLite 事务，不覆盖整机掉电、磁盘损坏、分布式脑裂或文件系统错误的写入承诺。</p>
 <h2 id="s3">🟠 进阶篇 · 把业务记录和框架检查点区分开</h2>
-<h3>精读 LangGraph 的存储后端</h3>
+<h3 id="part10">精读 LangGraph 的存储后端</h3>
 <p>固定版本来自 <a href="https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L210-L266">SqliteSaver 实现</a>。打开对应行号做静态跟踪。</p>
 <ul>
 <li>get_tuple 先取 checkpoint_ns。调用者给定 checkpoint_id 时查询指定版本，否则按 thread_id 与命名空间筛选，再按检查点 ID 降序选择最新一条。恢复历史分支与恢复最近状态是两个不同的操作。</li>
@@ -110,14 +256,50 @@ db.close()
 <li><a href="https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L458-L489">put_writes，458 行起</a>另存任务相关的中间写入。它记录的是图执行信息，不能证明某家邮件服务已送达。</li>
 </ul>
 <p>若采用 <a href="https://github.com/temporalio/sdk-python/blob/0d5b2307c06bba97aa0ddb9e1a42950ceca00062/README.md">Temporal 工作流回放</a>，则还要保证同一历史驱动相容的工作流选择，将外部操作放入可跟踪的活动。检查点重建与事件回放各有成本，二者都需要业务侧处理重复请求。</p>
-<h3>调试与扩展</h3>
+<h3 id="part11">先判断问题发生在哪一层</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最小检查</th>
+<th>接下来做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>before 没有触发 21，反而出现 reused</td>
+<td>该任务编号是否已经 done</td>
+<td>换一个全新的编号做首次写入，保留旧库</td>
+</tr>
+<tr>
+<td>两次都是 created</td>
+<td>比较两条命令的工作目录、--db 与 --task</td>
+<td>固定这三项再重试</td>
+</tr>
+<tr>
+<td>database is locked</td>
+<td>是否有停在提交前的调试进程</td>
+<td>让自己的实验进程继续或正常退出，再查状态</td>
+</tr>
+<tr>
+<td>查询提示 unable to open database file</td>
+<td>检查相对路径和文件名</td>
+<td>确认写入命令确实运行过，继续使用只读查询，避免误建空库</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="part12">调试与扩展</h3>
 <p>运行 <code>python -m pdb labs/recovery.py none --task debug-01</code>。在 <code>db.commit()</code> 对应源码行下断点，用 <code>p db.in_transaction</code> 观察提交前状态，<code>n</code> 越过提交后再检查。用另一个只读连接对照可见数据。不要在共享环境长期暂停持有写锁的程序。</p>
+<p>在上述调试器中依次输入 <code>b 31</code>、<code>c</code>、<code>p db.in_transaction</code>、<code>n</code>、<code>p db.in_transaction</code>、<code>q</code>。期望从 True 变到 False。若还想看数据库外部的可见性，在提交前用第二个终端运行实验 C 的查询，替换为这次调试所用的数据库文件名。不要用当前写连接的查询代替外部观察。</p>
 <p>尝试把草稿和任务之间增加一个审计事件，要求三项同事务提交。给审计事件设置任务与事件类型的组合唯一键，扩充测试验证重试后仍只有一条完成事件。对照同步记录与额外单独提交的事务次数和崩溃窗口。</p>
 <p><strong>检查点有多频繁？</strong> 假设一次保存耗时 2 秒，每 60 秒有效工作保存一次，无重叠时约有 <code>2/(60+2)≈3.2%</code> 的总时间用于保存。若故障在一段计算内均匀出现，平均损失约 30 秒工作。改为 5 分钟后保存比例降至约 0.66%，平均损失约 150 秒。这是简化算例，现实应再统计快照大小、恢复耗时与故障分布。</p>
 <h2 id="s4">🔴 架构篇 · 本地事务跨不过哪条边界</h2>
 <p>现在把“保存草稿”换成“给客户发邮件”。邮件服务已经发送，但本地未记回执就退出。SQLite 回滚无法撤销邮件。至少一次投递允许重试，至多一次尝试可能漏发。要争取一次业务效果，必须明确对端支持哪些承诺。</p>
 <p>一种方案是在业务事务里把发件意图写入发件箱表（Outbox）。独立 Worker 携带稳定的业务幂等键派发，重试沿用同一键。超时先按键查询回执。若对端不能去重也不能查询，将状态设为待核对，交人工处理。发件箱保证意图可找回，本身不保证收件人只收到一封。</p>
 <p>生产设计要区分会话 ID、任务 ID、效果 ID 与重试编号。会话中可以保存多份报告，重试编号变化不能改变同一效果的键。多机版本可用租约加单调版本号拒绝过期 Worker 的回写。恢复前再核对授权是否仍有效。对用户显示“已保存草稿，未确认外发”，比笼统显示“失败”更能阻止误操作。</p>
+<h3 id="part13">生产评审 · 先算一次写入者的负载</h3>
+<p>假设多个任务争用同一个串行写入位置，每次持锁平均 20 毫秒，忽略其他开销，理论上每秒最多完成约 <code>1000 ÷ 20 = 50</code> 次这样的写事务。每秒进来 60 次，持续 10 秒，至少多积压约 100 次。这是对特定瓶颈的估算，登记、建表和失败重试还会增加开销。不要把它当作 SQLite 的实测性能。</p>
+<p>优先测量等待写锁和实际持锁各花了多久。若事务中存在模型调用，先移出网络等待，再用相同压力复测。若持续到达量仍高于处理能力，可以按独立业务键分区或换用支持更多并发写入的存储。迁移时先用副本回放两种中断和并发案例，比较最终任务号、正文与数量。发现差异就暂停切换，保持一个权威写入端，避免两边各保存一份。</p>
 <h2 id="s5">自测、面试与交付</h2>
 <ul>
 <li><strong>L1</strong>　为什么没看到回执仍可能已有草稿？</li>
@@ -128,106 +310,106 @@ db.close()
 <li><strong>面试追问</strong>　把任务表搬到云数据库，就能保证发邮件恰好一次吗？</li>
 </ul>
 <p><a href="recovery-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
-<details id="code"><summary>完整程序 · labs</summary><pre><code>&quot;&quot;&quot;一次本地事务同时保存草稿和完成状态。仅模拟进程退出。&quot;&quot;&quot;
-import argparse
-import os
-import sqlite3
-from pathlib import Path
-
-
-def save(path, fault=&quot;none&quot;, task=&quot;report-01&quot;, pages=20):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=3, isolation_level=None)
-    try:
-        db.executescript(&quot;&quot;&quot;
-            CREATE TABLE IF NOT EXISTS jobs(
-                id TEXT PRIMARY KEY, pages INTEGER NOT NULL, phase TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS drafts(
-                job TEXT PRIMARY KEY, body TEXT NOT NULL);
-        &quot;&quot;&quot;)
-        # 先独立提交输入，重启时拒绝同一任务号下悄悄变更输入。
-        db.execute(&quot;INSERT OR IGNORE INTO jobs VALUES (?, ?, &#x27;ready&#x27;)&quot;, (task, pages))
-        db.execute(&quot;BEGIN IMMEDIATE&quot;)
-        original, phase = db.execute(
-            &quot;SELECT pages,phase FROM jobs WHERE id=?&quot;, (task,)).fetchone()
-        if original != pages:
-            raise ValueError(&quot;changed input&quot;)
-        if phase == &quot;ready&quot;:
-            db.execute(&quot;INSERT INTO drafts VALUES (?, ?)&quot;, (task, f&quot;pages={pages}&quot;))
-            if fault == &quot;before&quot;:
-                os._exit(21)  # 仅在独立实验进程中触发
-            db.execute(&quot;UPDATE jobs SET phase=&#x27;done&#x27; WHERE id=?&quot;, (task,))
-        db.commit()
-        if fault == &quot;after&quot;:
-            os._exit(22)
-        body, = db.execute(&quot;SELECT body FROM drafts WHERE job=?&quot;, (task,)).fetchone()
-        return (&quot;created&quot; if phase == &quot;ready&quot; else &quot;reused&quot;, body)
-    finally:
-        db.close()
-
-
-if __name__ == &quot;__main__&quot;:
-    parser = argparse.ArgumentParser()
-    parser.add_argument(&quot;fault&quot;, nargs=&quot;?&quot;, choices=(&quot;none&quot;, &quot;before&quot;, &quot;after&quot;),
-                        default=&quot;none&quot;)
-    parser.add_argument(&quot;--db&quot;, default=&quot;.local/artifacts/report.sqlite&quot;)
-    parser.add_argument(&quot;--task&quot;, default=&quot;report-01&quot;)
-    args = parser.parse_args()
-    print(*save(args.db, args.fault, args.task))
-</code></pre></details><details id="test"><summary>自动测试 · tests</summary><pre><code>import sqlite3
-import subprocess
-import sys
-import unittest
-from pathlib import Path
-from tempfile import TemporaryDirectory
-from labs.recovery import save
-
-
-class RecoveryTests(unittest.TestCase):
-    def setUp(self):
-        root = Path(&quot;.local/tmp&quot;)
-        root.mkdir(parents=True, exist_ok=True)
-        folder = TemporaryDirectory(dir=root)
-        self.addCleanup(folder.cleanup)
-        self.path = Path(folder.name) / &quot;demo.sqlite&quot;
-
-    def crash(self, where, code):
-        p = subprocess.run([sys.executable, &quot;labs/recovery.py&quot;, where,
-                            &quot;--db&quot;, str(self.path)], timeout=10)
-        self.assertEqual(p.returncode, code)
-
-    def state(self):
-        db = sqlite3.connect(self.path)
-        try:
-            return db.execute(&quot;SELECT phase, (SELECT count(*) FROM drafts) FROM jobs&quot;).fetchone()
-        finally:
-            db.close()
-
-    def test_before_commit(self):
-        self.crash(&quot;before&quot;, 21)
-        self.assertEqual(self.state(), (&quot;ready&quot;, 0))
-        self.assertEqual(save(self.path), (&quot;created&quot;, &quot;pages=20&quot;))
-        self.assertEqual(self.state(), (&quot;done&quot;, 1))
-
-    def test_lost_reply(self):
-        self.crash(&quot;after&quot;, 22)
-        self.assertEqual(self.state(), (&quot;done&quot;, 1))
-        self.assertEqual(save(self.path), (&quot;reused&quot;, &quot;pages=20&quot;))
-        self.assertEqual(self.state(), (&quot;done&quot;, 1))
-
-    def test_change(self):
-        save(self.path)
-        with self.assertRaises(ValueError):
-            save(self.path, pages=21)
-        self.assertEqual(save(self.path, task=&quot;other&quot;, pages=21)[0], &quot;created&quot;)
-
-    def test_concurrent(self):
-        cmd = [sys.executable, &quot;labs/recovery.py&quot;, &quot;--db&quot;, str(self.path)]
-        children = [subprocess.Popen(cmd, stdout=subprocess.PIPE) for _ in range(2)]
-        results = [p.communicate(timeout=10)[0].split()[0] for p in children]
-        self.assertCountEqual(results, [b&quot;created&quot;, b&quot;reused&quot;])
-        self.assertEqual(self.state(), (&quot;done&quot;, 1))
-</code></pre></details><a class="primary" href="sandbox.html">下一课 →</a></article></div></main>
+<details id="code"><summary>完整程序 · labs</summary><pre><code><span data-line="1">&quot;&quot;&quot;一次本地事务同时保存草稿和完成状态。仅模拟进程退出。&quot;&quot;&quot;
+</span><span data-line="2">import argparse
+</span><span data-line="3">import os
+</span><span data-line="4">import sqlite3
+</span><span data-line="5">from pathlib import Path
+</span><span data-line="6">
+</span><span data-line="7">
+</span><span data-line="8">def save(path, fault=&quot;none&quot;, task=&quot;report-01&quot;, pages=20):
+</span><span data-line="9">    path = Path(path)
+</span><span data-line="10">    path.parent.mkdir(parents=True, exist_ok=True)
+</span><span data-line="11">    db = sqlite3.connect(path, timeout=3, isolation_level=None)
+</span><span data-line="12">    try:
+</span><span data-line="13">        db.executescript(&quot;&quot;&quot;
+</span><span data-line="14">            CREATE TABLE IF NOT EXISTS jobs(
+</span><span data-line="15">                id TEXT PRIMARY KEY, pages INTEGER NOT NULL, phase TEXT NOT NULL);
+</span><span data-line="16">            CREATE TABLE IF NOT EXISTS drafts(
+</span><span data-line="17">                job TEXT PRIMARY KEY, body TEXT NOT NULL);
+</span><span data-line="18">        &quot;&quot;&quot;)
+</span><span data-line="19">        # 先独立提交输入，重启时拒绝同一任务号下悄悄变更输入。
+</span><span data-line="20">        db.execute(&quot;INSERT OR IGNORE INTO jobs VALUES (?, ?, &#x27;ready&#x27;)&quot;, (task, pages))
+</span><span data-line="21">        db.execute(&quot;BEGIN IMMEDIATE&quot;)
+</span><span data-line="22">        original, phase = db.execute(
+</span><span data-line="23">            &quot;SELECT pages,phase FROM jobs WHERE id=?&quot;, (task,)).fetchone()
+</span><span data-line="24">        if original != pages:
+</span><span data-line="25">            raise ValueError(&quot;changed input&quot;)
+</span><span data-line="26">        if phase == &quot;ready&quot;:
+</span><span data-line="27">            db.execute(&quot;INSERT INTO drafts VALUES (?, ?)&quot;, (task, f&quot;pages={pages}&quot;))
+</span><span data-line="28">            if fault == &quot;before&quot;:
+</span><span data-line="29">                os._exit(21)  # 仅在独立实验进程中触发
+</span><span data-line="30">            db.execute(&quot;UPDATE jobs SET phase=&#x27;done&#x27; WHERE id=?&quot;, (task,))
+</span><span data-line="31">        db.commit()
+</span><span data-line="32">        if fault == &quot;after&quot;:
+</span><span data-line="33">            os._exit(22)
+</span><span data-line="34">        body, = db.execute(&quot;SELECT body FROM drafts WHERE job=?&quot;, (task,)).fetchone()
+</span><span data-line="35">        return (&quot;created&quot; if phase == &quot;ready&quot; else &quot;reused&quot;, body)
+</span><span data-line="36">    finally:
+</span><span data-line="37">        db.close()
+</span><span data-line="38">
+</span><span data-line="39">
+</span><span data-line="40">if __name__ == &quot;__main__&quot;:
+</span><span data-line="41">    parser = argparse.ArgumentParser()
+</span><span data-line="42">    parser.add_argument(&quot;fault&quot;, nargs=&quot;?&quot;, choices=(&quot;none&quot;, &quot;before&quot;, &quot;after&quot;),
+</span><span data-line="43">                        default=&quot;none&quot;)
+</span><span data-line="44">    parser.add_argument(&quot;--db&quot;, default=&quot;.local/artifacts/report.sqlite&quot;)
+</span><span data-line="45">    parser.add_argument(&quot;--task&quot;, default=&quot;report-01&quot;)
+</span><span data-line="46">    args = parser.parse_args()
+</span><span data-line="47">    print(*save(args.db, args.fault, args.task))
+</span></code></pre></details><details id="test"><summary>自动测试 · tests</summary><pre><code><span data-line="1">import sqlite3
+</span><span data-line="2">import subprocess
+</span><span data-line="3">import sys
+</span><span data-line="4">import unittest
+</span><span data-line="5">from pathlib import Path
+</span><span data-line="6">from tempfile import TemporaryDirectory
+</span><span data-line="7">from labs.recovery import save
+</span><span data-line="8">
+</span><span data-line="9">
+</span><span data-line="10">class RecoveryTests(unittest.TestCase):
+</span><span data-line="11">    def setUp(self):
+</span><span data-line="12">        root = Path(&quot;.local/tmp&quot;)
+</span><span data-line="13">        root.mkdir(parents=True, exist_ok=True)
+</span><span data-line="14">        folder = TemporaryDirectory(dir=root)
+</span><span data-line="15">        self.addCleanup(folder.cleanup)
+</span><span data-line="16">        self.path = Path(folder.name) / &quot;demo.sqlite&quot;
+</span><span data-line="17">
+</span><span data-line="18">    def crash(self, where, code):
+</span><span data-line="19">        p = subprocess.run([sys.executable, &quot;labs/recovery.py&quot;, where,
+</span><span data-line="20">                            &quot;--db&quot;, str(self.path)], timeout=10)
+</span><span data-line="21">        self.assertEqual(p.returncode, code)
+</span><span data-line="22">
+</span><span data-line="23">    def state(self):
+</span><span data-line="24">        db = sqlite3.connect(self.path)
+</span><span data-line="25">        try:
+</span><span data-line="26">            return db.execute(&quot;SELECT phase, (SELECT count(*) FROM drafts) FROM jobs&quot;).fetchone()
+</span><span data-line="27">        finally:
+</span><span data-line="28">            db.close()
+</span><span data-line="29">
+</span><span data-line="30">    def test_before_commit(self):
+</span><span data-line="31">        self.crash(&quot;before&quot;, 21)
+</span><span data-line="32">        self.assertEqual(self.state(), (&quot;ready&quot;, 0))
+</span><span data-line="33">        self.assertEqual(save(self.path), (&quot;created&quot;, &quot;pages=20&quot;))
+</span><span data-line="34">        self.assertEqual(self.state(), (&quot;done&quot;, 1))
+</span><span data-line="35">
+</span><span data-line="36">    def test_lost_reply(self):
+</span><span data-line="37">        self.crash(&quot;after&quot;, 22)
+</span><span data-line="38">        self.assertEqual(self.state(), (&quot;done&quot;, 1))
+</span><span data-line="39">        self.assertEqual(save(self.path), (&quot;reused&quot;, &quot;pages=20&quot;))
+</span><span data-line="40">        self.assertEqual(self.state(), (&quot;done&quot;, 1))
+</span><span data-line="41">
+</span><span data-line="42">    def test_change(self):
+</span><span data-line="43">        save(self.path)
+</span><span data-line="44">        with self.assertRaises(ValueError):
+</span><span data-line="45">            save(self.path, pages=21)
+</span><span data-line="46">        self.assertEqual(save(self.path, task=&quot;other&quot;, pages=21)[0], &quot;created&quot;)
+</span><span data-line="47">
+</span><span data-line="48">    def test_concurrent(self):
+</span><span data-line="49">        cmd = [sys.executable, &quot;labs/recovery.py&quot;, &quot;--db&quot;, str(self.path)]
+</span><span data-line="50">        children = [subprocess.Popen(cmd, stdout=subprocess.PIPE) for _ in range(2)]
+</span><span data-line="51">        results = [p.communicate(timeout=10)[0].split()[0] for p in children]
+</span><span data-line="52">        self.assertCountEqual(results, [b&quot;created&quot;, b&quot;reused&quot;])
+</span><span data-line="53">        self.assertEqual(self.state(), (&quot;done&quot;, 1))
+</span></code></pre></details><a class="primary" href="sandbox.html">下一课 →</a></article></div></main>
 <footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>

@@ -12,7 +12,7 @@
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
 </div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
-    <a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#s0">怎样复核</a></nav></aside>
+    <a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#s0">怎样复核</a><a href="#s1">试读反馈后的教学方法调研</a></nav></aside>
     <article><h1>Phase 0 · 为什么选这六份资料</h1>
 <p>调研问题是如何让第一次写 Python 的人，先重现一次失败，再读懂成熟实现。检索 GitHub 的 <code>agent course language:python</code>、<code>langgraph in:name</code> 与沙箱相关项目，随后直接核对六个官方仓库的默认分支、归档标志、许可元数据和下列文件。查询时六者均未归档。以下链接固定到阅读时的提交，便于复查，不能据此推断此后的维护或兼容性。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
@@ -59,6 +59,13 @@
 <h2 id="s0">怎样复核</h2>
 <p>在 GitHub 打开上面的固定链接，显示行号，按课文中的变量名逐项跟踪。需要本地阅读时仅在下载目录获取对应提交，不把上游仓库装进教材。这里实查的是源文件与文档。没有安装或声称跑过上述框架。许可证来自项目级元数据，复制具体文件前仍需检查文件头和子目录许可。</p>
 <p>深入研读位置分别在 <a href="loop.html">循环</a>、<a href="recovery.html">恢复</a>、<a href="sandbox.html">沙箱</a>的进阶篇。后续同类项目先比较最小工作负载、上游支持周期、可调试性与撤回成本，再决定是否替换。</p>
+<h2 id="s1">试读反馈后的教学方法调研</h2>
+<p>为解决“看懂示例却不能独立复现”的问题，追加核对了两份 GitHub 教学项目。原有六份资料仍作为工程实现参照。</p>
+<ul>
+<li><a href="https://github.com/alexmojaki/futurecoder/blob/def491c2a348371f56249d05c64e0cf70f33ac2b/README.md">futurecoder 的课程说明</a>让零基础学习者在阅读中实际运行程序。这里保留预测与验证的顺序，让手机用户先看回放，再到自己的电脑验证真实的文件和进程行为。</li>
+<li><a href="https://github.com/exercism/python/tree/619ef744f099b5ca08997c3e7f341746177ac3f7/exercises/practice/two-fer">Exercism Python 的 two-fer 练习</a>将实现与测试文件分开。样章在已有测试之外增加独立的题解核对程序，让读者能看见每个断言所对应的业务事实。</li>
+</ul>
+<p>本次只阅读公开说明和目录结构，未运行这两个平台或引入其运行环境。保留本地标准库实验，可以在断网时操作真实 SQLite 和子进程。</p>
 </article></div></main>
 <footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>

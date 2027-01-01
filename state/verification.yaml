@@ -1,4 +1,4 @@
-edition: "1.0-review"
+edition: "1.0-review.2"
 local:
   os: Windows
   python: "3.12.7"
@@ -6,6 +6,12 @@ local:
   browser: {engine: Edge, widths_px: [390, 1366], pages: 9, scenarios: 11, result: passed}
   build: {markdown-it-py: "3.0.0", PyYAML: "6.0.3"}
   review_check: "python -B scripts/check.py"
+  answer_programs_passed: [loop, recovery, sandbox]
+  debugging_verified: [loop_line_47, recovery_line_31]
+  experimental_comparisons:
+    - "预算 3 与 2，分别为 done 与 limit"
+    - "提交前后退出码 21 与 22，恢复后每个任务只有一份草稿"
+    - "slow 等待 1 秒返回 timeout，等待 10 秒返回 PAGES=20"
 simulated: [model_policy, browser_scenarios]
 executed: [python_loop, sqlite_process_exit, concurrent_draft, subprocess_timeout, workspace_cleanup]
 static_reading: [smolagents, LangGraph, docker-py, Temporal, OpenSandbox, microsoft-ai-agents-for-beginners]

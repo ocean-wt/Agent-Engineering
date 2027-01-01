@@ -59,7 +59,7 @@ for k, (ch, en, title, desc, num) in lessons.items():
     <b aria-hidden="true">↗</b></div>{diagram(k)}<h3>{title}</h3><strong>{en}</strong>
     <p>{desc}</p><span class="go">阅读与实验　→</span></a>"""
 write("index", "首页", f"""<div class="home"><section class="hero">
-<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 试读 01</div>
+<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 自学版 02</div>
 <h1>从一次任务读懂<br>个人智能体<span>。</span></h1>
 <p>两份报告，三次决策，一次意外中断。<br>跟着同一份资料，学会验证、恢复和隔离。</p>
 <a class="primary" href="loop.html">从第一课开始　 ↗</a> <a class="secondary" href="map.html">查看五卷目录 →</a></div>
@@ -75,15 +75,32 @@ write("index", "首页", f"""<div class="home"><section class="hero">
 <rect x="349" y="99" width="81" height="102" rx="10" fill="#c97a4a"/><rect x="341" y="90" width="81" height="102" rx="10" fill="#ffdda2" stroke="#985630" stroke-width="2"/>
 <text x="382" y="144" font-size="34" font-weight="bold" fill="#653c25" text-anchor="middle">20</text>
 <text x="382" y="168" font-size="14" fill="#653c25" text-anchor="middle">总页数</text></svg></figure></section>
-<section><div class="titleline"><h2>三个动手实验</h2><span>可离线阅读 · 无需 API 密钥</span></div>
+<section><div class="titleline"><h2>三个动手实验</h2><span>逐行讲解 · 可离线阅读 · 无需 API 密钥</span></div>
 <div class="cards">{cards}</div></section></div>""")
+
+def numbered(code, first):
+    rows = code.splitlines(keepends=True)
+    return "".join(f'<span data-line="{n}">{escape(line)}</span>'
+                   for n, line in enumerate(rows, first))
+
+
+def render_snippet(tokens, i, options, env):
+    if tokens[i].info != "python source":
+        return default_fence(tokens, i, options, env)
+    heading = tokens[i-2].content
+    first = int(re.match(r"第 (\d+)–", heading).group(1))
+    return '<pre><code>' + numbered(tokens[i].content, first) + '</code></pre>\n'
+
+
+default_fence = md.renderer.rules["fence"]
+md.renderer.rules["fence"] = render_snippet
 
 for path, page in pages.items():
     source = root / path
     text = source.read_text(encoding="utf8")
     title = text.splitlines()[0][2:]
     k = page.split("-")[0]
-    toc, section = [], "main"
+    toc, section, sub = [], "main", 0
     tokens = md.parse(text)
     for i, t in enumerate(tokens):
         if t.type == "heading_open" and t.tag == "h2":
@@ -91,6 +108,11 @@ for path, page in pages.items():
             t.attrSet("id", section)
             label = tokens[i+1].content
             toc.append(f'<a href="#{section}">{escape(label)}</a>')
+        if t.type == "heading_open" and t.tag == "h3" and page in lessons:
+            sub += 1
+            label = tokens[i+1].content
+            section = "walk" if label == "跟着行号读完整程序" else f"part{sub}"
+            t.attrSet("id", section)
         if t.type == "inline":
             search.append([page + ".html#" + section, title, t.content])
             for link in t.children or []:
@@ -113,7 +135,9 @@ for path, page in pages.items():
     if page in lessons:
         ch, en, cn, desc, num = lessons[k]
         before = f'<div class="eyebrow">实验 {num}　/　{en}　 ·　 CH.{ch}</div>'
-        extras = '<a href="#lab">交互实验</a>'
+        extras = ('<a href="#lab">交互实验</a><a href="#walk">逐行讲解</a>'
+                  '<a href="#code">完整程序</a><a href="#test">自动测试</a>')
+        before += f'<details class="mobile-toc"><summary>本章目录</summary>{"".join(toc)}</details>'
         panel = f"""<section id="lab" data-lab="{k}"><div class="titleline"><h2>交互实验</h2>
         <span>浏览器模拟 · 不执行系统操作</span></div>
         <div class="controls"><label>场景 <select id="mode"></select></label>
@@ -123,7 +147,7 @@ for path, page in pages.items():
         body = body.replace('<h2 id="s2">',panel+'<h2 id="s2">',1)
         for folder, anchor, label in [("labs","code","完整程序"),("tests","test","自动测试")]:
             code = (root / folder / (("test_" if folder=="tests" else "") + k + ".py")).read_text(encoding="utf8")
-            body += f'<details id="{anchor}"><summary>{label} · {folder}</summary><pre><code>{escape(code)}</code></pre></details>'
+            body += f'<details id="{anchor}"><summary>{label} · {folder}</summary><pre><code>{numbered(code, 1)}</code></pre></details>'
         nxt = {"loop":"recovery","recovery":"sandbox","sandbox":"map"}[k]
         after = f'<a class="primary" href="{nxt}.html">{"下一课" if nxt!="map" else "课程总览"} →</a>'
     home = '<a href="index.html">← 返回首页</a>'
