@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>00｜计算机和进程，关掉程序以后，20 页还在吗 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 准备一张纸、一支笔和一个信封</a><a href="#s1">🔵 原理篇 · 从一次计算推导跨进程交接</a><a href="#s2">🟡 实践篇 · 让两个子进程做同一道加法</a><a href="#s3">🟠 进阶篇 · 一次 run 到底帮我们做了什么</a><a href="#s4">🔴 架构篇 · 何时可以向用户承诺已保存</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" aria-current=page>00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a></div></nav></aside>
+    <article><div class="eyebrow">实验 01　/　Process　 ·　 CH.00</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 准备一张纸、一支笔和一个信封</a><a href="#s1">🔵 原理篇 · 从一次计算推导跨进程交接</a><a href="#s2">🟡 实践篇 · 让两个子进程做同一道加法</a><a href="#s3">🟠 进阶篇 · 一次 run 到底帮我们做了什么</a><a href="#s4">🔴 架构篇 · 何时可以向用户承诺已保存</a><a href="#s5">自测、面试与交付</a></details><h1>00｜计算机和进程，关掉程序以后，20 页还在吗</h1>
+<blockquote>
+<p>同一台电脑，两次在屏幕上看到“20”。第二天再问助手，第一次它说不知道，第二次却能找回。屏幕上相同的一行字，背后可能发生了哪些不同的事？</p>
+</blockquote>
+<p>这是零基础起点。没有编程经验也可以先做纸上练习和网页实验。动手部分需要一台装有 Python 3.10 或更新版本的电脑。实验使用两份虚构的页数，下载教材后无需联网。</p>
+<h2 id="s0">🟢 基础篇 · 准备一张纸、一支笔和一个信封</h2>
+<p>在纸上写 12 和 8，把和算出来，大声说“20”。现在把纸翻面。下一位同学只拿到了一个空信封，能否从中查到你算出的数？再做一遍，这次把写有 20 的便签放进信封。即使下一位同学没有听到你的声音，也能取出那张便签。</p>
+<p>说出结果相当于输出，便签相当于可供以后读取的记录。这两个动作互相独立。电脑上也可能有人录下屏幕或把输出保存到文件，是否保存取决于接收方做了什么。不能只看屏幕就推断后台一定存好了。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>名称</th>
+<th>在电脑里做什么</th>
+<th>在本课中如何认出它</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>程序 Program</td>
+<td>写下的一组指令</td>
+<td>文件 labs/process.py，没打开时也存在</td>
+</tr>
+<tr>
+<td>进程 Process</td>
+<td>正在执行这些指令的一次运行</td>
+<td>每启动一次 Python，就有一次新的运行</td>
+</tr>
+<tr>
+<td>CPU</td>
+<td>执行指令</td>
+<td>算出 12 加 8，判断是否保存</td>
+</tr>
+<tr>
+<td>内存 Memory</td>
+<td>存放这一次运行正在用的数据</td>
+<td>名叫 pages 的值，进程结束后不能再按原变量名访问</td>
+</tr>
+<tr>
+<td>文件 File</td>
+<td>按名字组织并可再次读取的数据</td>
+<td>本课的 draft.txt</td>
+</tr>
+<tr>
+<td>操作系统 OS</td>
+<td>管理进程、设备、文件与权限</td>
+<td>Windows、Linux 或 macOS 分配资源并处理读写请求</td>
+</tr>
+</tbody>
+</table></div>
+<p>同一份程序可以同时运行很多次，就像拿一张菜谱做两锅汤。程序本身没有一份共享的“当前进度”。如果两次运行要交接，就要约定一个双方能访问的地方和一种看得懂的写法。</p>
+<h3 id="part1">第一次打开终端</h3>
+<ol>
+<li>打开 <a href="https://github.com/ocean-wt/Agent-Engineering">GitHub 仓库</a>，选择 Code → Download ZIP。解压到自己的工作目录。不要在压缩包窗口直接运行。已有本地仓库时跳过下载。</li>
+<li>进入能同时看到 README.md、labs 和 tests 的那一层。这一层叫仓库根目录。Windows 用户可点击文件资源管理器的地址栏，输入 <code>powershell</code> 后回车。其他系统可以在这个目录打开终端。</li>
+<li>终端是让你输入命令并看见结果的窗口。出现 <code>PS</code> 或 <code>$</code> 等提示符后，只复制下一段中的命令，每次一行，按回车执行。</li>
+</ol>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>--version
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;print(12 + 8)&quot;</span>
+</code></pre>
+<p>第一行应该显示 Python 版本。Windows 如果找不到 python，再试 <code>py -3 --version</code>。Linux 或 macOS 可试 <code>python3 --version</code>。哪种能用，后面的 python 就换成哪种。若都没有，可先按 <a href="https://docs.python.org/zh-cn/3/using/index.html">Python 官方中文使用说明</a>准备环境，或先完成网页上的预测练习。</p>
+<p>第二行临时启动 Python 执行引号内的指令。<code>-B</code> 让它跳过写入字节码缓存，<code>-c</code> 表示接下来是一小段程序。print 的作用是输出，括号里的加法先算完，所以屏幕上只有 20。若你看到 <code>&gt;&gt;&gt;</code>，说明已经进入 Python 的交互窗口，请输入 <code>exit()</code> 回车，返回终端后再输入这些命令。</p>
+<h2 id="s1">🔵 原理篇 · 从一次计算推导跨进程交接</h2>
+<p>在终端再运行两条命令，先别关窗口。第一条给计算结果取名 pages，第二条检查这次运行里是否已经存在这个名字。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;pages = 12 + 8; print(pages)&quot;</span>
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="tok-w"> </span><span class="tok-s2">&quot;print(&#39;pages&#39; in globals())&quot;</span>
+</code></pre>
+<p>结果依次是 20 和 False。globals() 提供这次运行的全局名字表，False 意思是没有找到。窗口没有换，执行指令的进程却换了。第二次运行不会自动接管第一次的变量表。</p>
+<pre data-label="文本"><code class="language-text">父进程发起一次工作
+  ├─ 子进程算出 20 → 输出通道传给父进程 → 子进程结束
+  └─ 若选择保存 → 写入 draft.txt → 父进程在子进程结束后读文件
+父进程比较两份结果 → 清理专用目录
+</code></pre>
+<p>图中有两条传递途径。父进程是发起工作的一方，子进程是被启动的另一方。第一条靠父进程接收输出，第二条靠文件保留数据。若父进程也关掉，第一条得到的内存值同样会消失。文件只要还在可访问的存储中，后来者仍能按路径找到它。</p>
+<h3 id="part2">保存结果要花几次操作</h3>
+<p>假设 100 次独立计算都需要在退出后恢复。只在内存中累计，最后一次把 100 项一起保存，只要一次写入，但最后那次写入之前一旦退出，可能丢掉全部结果。每做完 10 项就提交一次，共 10 次提交。假定每次提交成功后数据就可恢复，且故障恰好发生在两次计算之间、下一次提交之前，最坏可能刚好做完一批 10 项却没提交。若规定每第 10 项只有提交成功才算做完，则已计为完成但尚未提交的最多 9 项。谈风险之前，要先说明“做完”的口径。</p>
+<section id="lab" data-lab="process"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>启动</span><span data-node="1"><i>2</i>退出</span><span data-node="2"><i>3</i>重读</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 让两个子进程做同一道加法</h2>
+<p>在仓库根目录输入下面两行。第一条运行实验，第二条让电脑核对四项预期。Python 自带的 unittest 是自动执行检查的工具。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/process.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span>test_process.py<span class="tok-w"> </span>-v
+</code></pre>
+<pre data-label="文本"><code class="language-text">memory (&#x27;20&#x27;, None)
+save (&#x27;20&#x27;, &#x27;20&#x27;)
+</code></pre>
+<p>每个括号里有两个位置。左边是父进程收到的文字，右边是子进程退出后从文件读回的文字。引号说明这里得到的是字符，None 表示本次没有文件可读。memory 与 save 只改变是否写文件。最后一条测试命令应显示 OK。</p>
+<p>如果出现 can't open file，先运行 <code>python -B -c &quot;from pathlib import Path; print(Path.cwd())&quot;</code>。它会显示电脑当前从哪个目录出发找文件。回到能看见 labs 的目录再试。不要为了消除错误而新建一个空的 process.py。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–4 行 · 向标准库借四个工具</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">subprocess</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sys</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="4"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　import 把已有工具引入当前程序。subprocess 可以启动另一个程序并等待。</li>
+<li><strong>2 行</strong>　sys 能告诉我们正在用哪个 Python，避免换到另一套环境。</li>
+<li><strong>3 行</strong>　Path 把文件位置表示成可操作的对象。</li>
+<li><strong>4 行</strong>　TemporaryDirectory 会申请本次实验专用的小目录，用完后尝试清理。</li>
+</ul>
+<h4>第 6–12 行 · 先把要交给子进程的指令准备好</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="6"><span><span class="tok-n">WRITER</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;&quot;&quot;from pathlib import Path</span>
+</span></span><span data-line="7"><span><span class="tok-s2">import sys</span>
+</span></span><span data-line="8"><span><span class="tok-s2">pages = 12 + 8</span>
+</span></span><span data-line="9"><span><span class="tok-s2">if sys.argv[1] == &quot;save&quot;:</span>
+</span></span><span data-line="10"><span><span class="tok-s2">    Path(&quot;draft.txt&quot;).write_text(str(pages), encoding=&quot;utf8&quot;)</span>
+</span></span><span data-line="11"><span><span class="tok-s2">print(pages)</span>
+</span></span><span data-line="12"><span><span class="tok-s2">&quot;&quot;&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>6–7 行</strong>　三个引号之间是一整段文字。父进程先保存这段文字，真正运行它的是子进程，子进程要自己导入工具。</li>
+<li><strong>8 行</strong>　单个等号表示把右边算出的 20 交给左边这个名字。</li>
+<li><strong>9 行</strong>　if 表示条件，双等号表示比较。程序从传来的参数里拿到模式，只有 save 才往下执行缩进的一行。</li>
+<li><strong>10 行</strong>　str 把数字变成文字，write_text 按 UTF-8 编码写入文件。这个文件在每次新建的临时目录里。</li>
+<li><strong>11–12 行</strong>　print 已经退回左边，所以两种模式都输出。最后三个引号结束这段指令。</li>
+</ul>
+<h4>第 15–23 行 · 发起一次运行</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="15"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">experiment</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;save&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;memory&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown mode&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>    <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>    <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">child</span> <span class="tok-o">=</span> <span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span>
+</span></span><span data-line="22"><span>            <span class="tok-p">[</span><span class="tok-n">sys</span><span class="tok-o">.</span><span class="tok-n">executable</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span> <span class="tok-n">WRITER</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">],</span>
+</span></span><span data-line="23"><span>            <span class="tok-n">cwd</span><span class="tok-o">=</span><span class="tok-n">folder</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">capture_output</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">,</span> <span class="tok-n">check</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>15–17 行</strong>　def 定义一段可重复使用的操作，mode 是传入的选项。拼错模式就抛出 ValueError，避免误以为保存成功。</li>
+<li><strong>18–19 行</strong>　准备临时根目录。父目录缺少时一起创建，已有目录时允许继续。</li>
+<li><strong>20 行</strong>　with 给本次工作划出范围。folder 是这一次新建的小目录名。</li>
+<li><strong>21–22 行</strong>　使用当前 Python 启动子进程。列表里的元素依次是程序、选项、代码文字和模式。</li>
+<li><strong>23 行</strong>　cwd 设置子进程的出发目录。捕获输出并转为文字，等待上限是 10 秒，非零退出会使 check=True 报错。</li>
+</ul>
+<h4>第 24–31 行 · 在子进程退出后再查文件</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="24"><span>        <span class="tok-n">file</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;draft.txt&quot;</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">saved</span> <span class="tok-o">=</span> <span class="tok-n">file</span><span class="tok-o">.</span><span class="tok-n">read_text</span><span class="tok-p">(</span><span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span> <span class="tok-k">if</span> <span class="tok-n">file</span><span class="tok-o">.</span><span class="tok-n">exists</span><span class="tok-p">()</span> <span class="tok-k">else</span> <span class="tok-kc">None</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">return</span> <span class="tok-n">child</span><span class="tok-o">.</span><span class="tok-n">stdout</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">(),</span> <span class="tok-n">saved</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>
+</span></span><span data-line="29"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">for</span> <span class="tok-n">mode</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;memory&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;save&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>24 行</strong>　拼出和子进程约定好的文件路径。这里的斜线用于连接路径。</li>
+<li><strong>25 行</strong>　如果文件存在就读回文字，否则把 None 作为没有文件的标记。</li>
+<li><strong>26 行</strong>　去掉输出末尾的换行，返回两个结果。退出 with 时临时目录会被清理，已经读回的字符串由父进程保留。</li>
+<li><strong>29–31 行</strong>　直接运行本文件时按顺序试两种模式。测试导入它时不会自动打印这两行。</li>
+</ul>
+<h3 id="project">项目练习 · 从空文件写第一个验收程序</h3>
+<p>在 README.md 旁新建 <code>my_first.py</code>。编辑器里保存为 UTF-8，注意扩展名别变成 .py.txt。先写下你的预测，再输入下面四行。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.process</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">experiment</span>
+<span class="tok-n">screen</span><span class="tok-p">,</span> <span class="tok-n">file</span> <span class="tok-o">=</span> <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;memory&quot;</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">screen</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;20&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-n">file</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;20&quot;</span>
+</code></pre>
+<p>执行 <code>python -B my_first.py</code>。最后一行应报 AssertionError。assert 表示检查后面的判断是否成立。现在只把 memory 换成 save，保存文件并重新运行。若终端安静回到提示符，两条检查都通过了。再补一行 <code>print(&quot;passed&quot;)</code> 让成功变得可见。</p>
+<p>你交付了一个有失败对照的验收程序。不要把最后一行删掉来获得通过，它恰好在检查用户最关心的“结果能不能找回”。</p>
+<h2 id="s3">🟠 进阶篇 · 一次 run 到底帮我们做了什么</h2>
+<p>打开 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/subprocess.py#L541-L573">CPython 3.12.7 的 subprocess.py 第 541–573 行</a>。先学会按名字找证据，不要求一次读懂整个文件。</p>
+<ul>
+<li>第 541–546 行将正常输出与错误输出分别接到管道。管道是一条由系统管理的数据传递通道。屏幕上最后能看到 20，是父进程拿到结果后再次打印出来的。</li>
+<li>第 548–550 行建立子进程并通信。等待超时时进入第 551 行后的分支，处理终止与回收。等待上限不代表程序创建和资源清理都能在这段时间内结束。</li>
+<li>第 569–573 行先看退出码。要求检查且退出码非零，就抛出异常。只有顺利返回后我们才能使用 child.stdout。</li>
+</ul>
+<p>在终端执行 <code>python -B -m pdb labs/process.py</code>。看到 <code>(Pdb)</code> 后逐个输入 <code>b 25</code>、<code>c</code>、<code>p child.returncode</code>、<code>p file.exists()</code>。第一次应为 0 和 False。再输入 <code>c</code> 和 <code>p file.exists()</code>，变为 True。输入 <code>q</code> 退出。两次退出码都能是 0，因为脚本都完成了自己被要求的动作。</p>
+<h2 id="s4">🔴 架构篇 · 何时可以向用户承诺已保存</h2>
+<p>区分三项可观察事实。计算已结束、输出已送到接收者、结果已保存到约定位置。聊天里临时换算单位，可以只展示结果。两小时的报告任务需要可恢复的存储、稳定的任务编号和明确的完成回执。</p>
+<p>本实验刻意清理目录，只证明文件能跨过子进程的退出。它没有保证跨过父进程清理、电脑断电或磁盘损坏。若把它直接拿来存用户报告，用户下次打开时仍会找不到。正式方案应先把核验过的产物交给长期存储，再对外显示已保存。存储失败时保留可重做的输入引用，并明确显示暂未保存。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　程序文件、运行中的进程和终端窗口有什么区别？</li>
+<li><strong>L2</strong>　仅保留 print，完全拿掉写文件的动作，两种模式的结果分别是什么？</li>
+<li><strong>L3</strong>　让保存实验校验 25 页，并证明没有偷用上次结果。</li>
+<li><strong>L4</strong>　面试追问，退出码是 0 为什么仍找不到报告？</li>
+<li><strong>L5</strong>　给一个两小时的报告任务定义可以恢复的完成条件。</li>
+</ul>
+<p><a href="process-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">subprocess</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sys</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="4"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span><span class="tok-n">WRITER</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;&quot;&quot;from pathlib import Path</span>
+</span></span><span data-line="7"><span><span class="tok-s2">import sys</span>
+</span></span><span data-line="8"><span><span class="tok-s2">pages = 12 + 8</span>
+</span></span><span data-line="9"><span><span class="tok-s2">if sys.argv[1] == &quot;save&quot;:</span>
+</span></span><span data-line="10"><span><span class="tok-s2">    Path(&quot;draft.txt&quot;).write_text(str(pages), encoding=&quot;utf8&quot;)</span>
+</span></span><span data-line="11"><span><span class="tok-s2">print(pages)</span>
+</span></span><span data-line="12"><span><span class="tok-s2">&quot;&quot;&quot;</span>
+</span></span><span data-line="13"><span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">experiment</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;save&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;memory&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown mode&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>    <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>    <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>        <span class="tok-n">child</span> <span class="tok-o">=</span> <span class="tok-n">subprocess</span><span class="tok-o">.</span><span class="tok-n">run</span><span class="tok-p">(</span>
+</span></span><span data-line="22"><span>            <span class="tok-p">[</span><span class="tok-n">sys</span><span class="tok-o">.</span><span class="tok-n">executable</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-c&quot;</span><span class="tok-p">,</span> <span class="tok-n">WRITER</span><span class="tok-p">,</span> <span class="tok-n">mode</span><span class="tok-p">],</span>
+</span></span><span data-line="23"><span>            <span class="tok-n">cwd</span><span class="tok-o">=</span><span class="tok-n">folder</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">capture_output</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">10</span><span class="tok-p">,</span> <span class="tok-n">check</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">file</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;draft.txt&quot;</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">saved</span> <span class="tok-o">=</span> <span class="tok-n">file</span><span class="tok-o">.</span><span class="tok-n">read_text</span><span class="tok-p">(</span><span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span> <span class="tok-k">if</span> <span class="tok-n">file</span><span class="tok-o">.</span><span class="tok-n">exists</span><span class="tok-p">()</span> <span class="tok-k">else</span> <span class="tok-kc">None</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">return</span> <span class="tok-n">child</span><span class="tok-o">.</span><span class="tok-n">stdout</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">(),</span> <span class="tok-n">saved</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>
+</span></span><span data-line="29"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">for</span> <span class="tok-n">mode</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;memory&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;save&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">,</span> <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.process</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">experiment</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">ProcessTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_memory</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;memory&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_save</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;save&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_fresh_directory</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;save&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertIsNone</span><span class="tok-p">(</span><span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;memory&quot;</span><span class="tok-p">)[</span><span class="tok-mi">1</span><span class="tok-p">])</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_mode</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>            <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;typo&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="paths.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

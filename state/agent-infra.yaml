@@ -1,11 +1,10 @@
 branch: feat/agent-infra
 directory: PA-Infrastructure
-chapter: "47"
-status: review
-initial_commit: "e53b8f9"
-article: docs/sandbox.md
-lab: labs/sandbox.py
-test: tests/test_sandbox.py
-answers: solutions/sandbox.md
-tests_passed: 5
-next: reader_review
+chapters: ["47", "48"]
+accepted_sample: "47"
+latest_lesson: "48"
+commit: "1f3ae83"
+component: labs/contexts.py
+tests: tests/test_contexts.py
+component_tests_passed: 5
+next_candidate: "49"

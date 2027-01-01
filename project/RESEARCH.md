@@ -1,4 +1,4 @@
-# Phase 0 · 为什么选这六份资料
+# 源码研究与开源方案选型
 
 调研问题是如何让第一次写 Python 的人，先重现一次失败，再读懂成熟实现。检索 GitHub 的 `agent course language:python`、`langgraph in:name` 与沙箱相关项目，随后直接核对六个官方仓库的默认分支、归档标志、许可元数据和下列文件。查询时六者均未归档。以下链接固定到阅读时的提交，便于复查，不能据此推断此后的维护或兼容性。
 
@@ -10,6 +10,17 @@
 | [Temporal Python SDK](https://github.com/temporalio/sdk-python/blob/0d5b2307c06bba97aa0ddb9e1a42950ceca00062/README.md) · MIT | 工作流回放要求编排逻辑确定，外部活动单独调度 | 跨服务等待值得研究。单表草稿实验无需部署调度服务，迁移时须先证明回放兼容 |
 | [Docker SDK for Python](https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/models/containers.py#L868-L912) · Apache-2.0 | 创建、拉取、启动、等待和移除是不同步骤 | 对照本地子进程与容器生命周期，第二条路径要求本地已有镜像，避免隐式下载 |
 | [OpenSandbox](https://github.com/alibaba/OpenSandbox/blob/7dcae998717577737933d923568f128adea4dc2e/README.md) · Apache-2.0 | 统一生命周期接口，运行后端、热池和暂停策略可以变化 | 适合研究规模化供给，代价是引入池内残留、租约和资源回收问题。上游基准不代表本机 |
+
+## Phase 5 第 1 批
+
+本批在 GitHub 检索 Python 入门课程与 Agent 设计模式。微软的 [Python 入门材料](https://github.com/microsoft/c9-python-getting-started/blob/a74d0ea8451a9709dcebbb29ae931a9cb82fc695/README.md)明确假设读者有其他编程语言经验，因此保留短实验的写法，在课前增加终端、数据类型和路径操作。优先使用现有实现，把时间花在解释输入、输出和故障上。
+
+| 课 | 实际阅读的实现 | 复用与验证边界 |
+| --- | --- | --- |
+| 00–02 | CPython 3.12.7 [进程](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/subprocess.py#L541-L573)、[路径](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/pathlib.py#L1022-L1052)、[求和](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Python/bltinmodule.c#L2492-L2542) | 实测本地 Python，两目录、两个进程、两种值类型。Linux 命令作为跨平台阅读材料 |
+| 15 | [graphlib](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/graphlib.py#L86-L130) | 直接复用标准库拓扑排序，加业务名称检查。图预演不启动 Worker |
+| 32 | [Temporal 历史回放器](https://github.com/temporalio/sdk-python/blob/0d5b2307c06bba97aa0ddb9e1a42950ceca00062/temporalio/worker/_replayer.py#L370-L401) | 上游只静态跟读，本地用 SQLite 逐条接收并验证顺序 |
+| 48 | [Playwright Python v1.55.0](https://github.com/microsoft/playwright-python/blob/4a03d717fa82f1daed6d5f1dab505e8cd06aa8f2/playwright/_impl/_browser.py#L218-L230) | 直接使用客户端和本地 Edge，虚构页面由测试夹具提供。未使用线上账户或云端平台 |
 
 ## 怎样复核
 

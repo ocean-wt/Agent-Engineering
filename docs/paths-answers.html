@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 01 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1 · 解释</a><a href="#s1">L2 · 推导</a><a href="#s2">L3 · 动手</a><a href="#s3">L4 · 排错</a><a href="#s4">L5 · 设计</a><a href="#s5">独立核对程序</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" aria-current=page>01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a></div></nav></aside>
+    <article><h1>第 01 章参考答案</h1>
+<h2 id="s0">L1 · 解释</h2>
+<p>解释器按参数找到程序，运行中的相对路径从进程的 cwd 出发。启动时可以单独指定两者。</p>
+<h2 id="s1">L2 · 推导</h2>
+<p>不考虑符号链接时，分别为 /x/z/a 和 /z/a。后者从根开始。</p>
+<h2 id="s2">L3 · 动手</h2>
+<p>在第 20 行加入 (&quot;c&quot;, &quot;0&quot;)，运行默认 compare()，预期 [&quot;12&quot;, &quot;8&quot;, &quot;0&quot;]。要让 second=False 仅跳过 b，条件要改为 name != &quot;b&quot; or second。</p>
+<h2 id="s3">L4 · 排错</h2>
+<p>不能。非严格解析可能保留不存在的尾部，且即便存在也可能没有读取权限。应处理实际打开时的异常。</p>
+<h2 id="s4">L5 · 设计</h2>
+<p>只读输入按版本共享，结果以任务号分开，切换前保留旧版映射。出现交叉读取立即停止派发并核查归属。</p>
+<h2 id="s5">独立核对程序</h2>
+<p>把下面的代码保存为仓库根目录的 <code>check_paths.py</code>，执行 <code>python -B check_paths.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span><span class="tok-p">,</span> <span class="tok-n">PurePosixPath</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.paths</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">compare</span>
+
+<span class="tok-n">before</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-o">.</span><span class="tok-n">cwd</span><span class="tok-p">()</span>
+<span class="tok-k">assert</span> <span class="tok-n">compare</span><span class="tok-p">()</span> <span class="tok-o">==</span> <span class="tok-p">[</span><span class="tok-s2">&quot;12&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;8&quot;</span><span class="tok-p">]</span>
+<span class="tok-k">assert</span> <span class="tok-n">compare</span><span class="tok-p">(</span><span class="tok-kc">False</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">[</span><span class="tok-s2">&quot;12&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;missing&quot;</span><span class="tok-p">]</span>
+<span class="tok-k">assert</span> <span class="tok-n">Path</span><span class="tok-o">.</span><span class="tok-n">cwd</span><span class="tok-p">()</span> <span class="tok-o">==</span> <span class="tok-n">before</span>
+<span class="tok-k">assert</span> <span class="tok-n">PurePosixPath</span><span class="tok-p">(</span><span class="tok-s2">&quot;/work/a&quot;</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;/z/a&quot;</span> <span class="tok-o">==</span> <span class="tok-n">PurePosixPath</span><span class="tok-p">(</span><span class="tok-s2">&quot;/z/a&quot;</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;paths verified&quot;</span><span class="tok-p">)</span>
+</code></pre>
+<p>最后出现 paths verified，说明调用者目录保持不变，第二个文件缺失时也没有误读第一份。</p>
+<p><a href="paths.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

@@ -11,8 +11,8 @@
 <search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
-</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
-    <a href="loop.html" >14　任务循环</a><a href="recovery.html" aria-current=page>31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><strong>本页目录</strong><a href="#s0">L1–L2</a><a href="#s1">L3</a><a href="#s2">L4–L5 与面试</a></nav></aside>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1–L2</a><a href="#s1">L3</a><a href="#s2">L4–L5 与面试</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" aria-current=page>31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a></div></nav></aside>
     <article><h1>第 31 章参考答案</h1>
 <h2 id="s0">L1–L2</h2>
 <p>回执发送晚于数据库提交。before 恢复为 ready 和零份草稿，第二次创建。after 恢复为 done 和一份草稿，第二次只读旧结果。两条路径都要按持久任务号查询。</p>
@@ -75,5 +75,5 @@
 <p>记录写事务申请和获得时刻、任务号、退出码与草稿计数。两个请求都成功时一个创建一个复用，锁忙超时只说明本次未获得写机会。核对已提交结果后再决定重试。外发状态未知显示最后确认时间、收件对象摘要和核对入口，暂停自动重发。对端没有幂等能力时更换本地数据库依然无法收回已发送的邮件。设计评审要看人工接管、重放范围、权限变化与审计证据。</p>
 <p><a href="recovery.html">返回题目</a></p>
 </article></div></main>
-<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>

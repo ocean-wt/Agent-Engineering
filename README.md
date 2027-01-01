@@ -2,23 +2,23 @@
 
 *Agent Engineering: From First Principles to Production-Grade Personal Agents*
 
-[进入试读站](https://ocean-wt.github.io/Agent-Engineering/) · [五卷课程地图](project/CURRICULUM.md) · [学习与验收标准](project/TEACHING-STANDARD.md) · [本次交付进度](project/PROGRESS.md)
+[在线教材](https://ocean-wt.github.io/Agent-Engineering/) · [五卷课程地图](project/CURRICULUM.md) · [学习与验收标准](project/TEACHING-STANDARD.md) · [本次交付进度](project/PROGRESS.md)
 
 个人智能体（Personal Agent，简称 PA）收到一个任务，要核对两份报告、保存草稿、生成预览。它说“共 20 页”时，你能证明两份都查过吗？如果电脑在保存时突然退出，重新点一次会多出一份草稿吗？
 
-这三个实验用同一份虚构资料，逐步回答上面的问题。每一课先从不可绕开的事实推导设计，再主动制造一次失败，最后对照真实框架源码。**本次是 Phase 0–3 评审版。全书规划 68 章，已有 3 篇完整样章，其余 65 章只有课程计划。**
+**Phase 5 已启动。** 第 1 批新增 6 章，加上已通过验收的 3 篇样章，现有 9 章可完整阅读。其余 59 章列在[课程地图](project/CURRICULUM.md)中，仍在规划中。
 
-**自学版第 3 次试读**　第一次接触编程可以从[打开终端](https://ocean-wt.github.io/Agent-Engineering/loop.html#part1)开始。三篇正文按实验文件的真实行号逐段讲解。遇到一段读不懂的代码，先看下面对应行号的说明，再回到完整程序确认它前后的状态。题解都附有一份能直接运行的核对程序。
+## 选择一条学习路线
 
-## 从这里开始
+| 路线 | 章节顺序 | 试着回答 |
+| --- | --- | --- |
+| 第一次编程 | [00 计算机和进程](docs/process.md) → [01 Linux 与路径](docs/paths.md) → [02 Python 基础](docs/records.md) | 为什么同样打印 20，只有一次能在退出后从文件中读到它？ |
+| 写出报告助手 | [14 任务循环](docs/loop.md) → [31 断点恢复](docs/recovery.md) → [47 沙箱执行](docs/sandbox.md) | 保存后突然退出，怎样继续又不重复保存？ |
+| 深入引擎 | [15 规划与任务图](docs/planning.md) | 两份资料到齐前，谁来拦住汇总？ |
+| 深入平台 | [32 会话与事件系统](docs/events.md) | 如果先收到第 3 条，页面该显示什么？ |
+| 深入基建 | [48 云端浏览器](docs/contexts.md) | 同源的两页在什么条件下会共享草稿？ |
 
-| 顺序 | 先看正文 | 亲手验证 | 做完再看 |
-| --- | --- | --- | --- |
-| 1 | [14 · 助手凭什么说自己做完了](docs/loop.md) | [把决策预算从 3 改成 2](labs/loop.py)，看它能否提交 | [题解](solutions/loop.md) |
-| 2 | [31 · 程序崩溃后，怎样只留一份草稿](docs/recovery.md) | [在数据库提交前后分别中断](labs/recovery.py)，比较重启结果 | [题解](solutions/recovery.md) |
-| 3 | [47 · 给助手一张用完能收走的工作台](docs/sandbox.md) | [让固定程序卡住](labs/sandbox.py)，检查退出与清理 | [题解](solutions/sandbox.md) |
-
-第一次学编程，先读三章的 🟢 基础篇和 🔵 原理篇，在网站选择场景，先猜下一步，再点按钮。已经会运行 Python，继续读 🟡 实践篇，把屏幕上的输出和预测逐项比较。做系统设计时，读 🟠 进阶篇的源码和故障分析，再用 🔴 架构篇的取舍回答 L5 题。
+零基础先看 🟢 基础篇和 🔵 原理篇，先预测再点网页中的“下一步”。进入 🟡 实践篇运行真实程序，对照行号观察状态变化。🟠 进阶篇给出固定版本源码和故障实验，🔴 架构篇讨论成本、权限和边界。每章末尾有 L1–L5 自测和独立题解。
 
 ## 用三章做出一个报告助手
 
@@ -40,20 +40,21 @@ python -B -m unittest discover -s tests -p test_report.py -v
 
 ```bash
 python --version
-python -B labs/loop.py normal
-python -B labs/loop.py normal --budget 2
+python -B labs/process.py
+python -B labs/paths.py
+python -B labs/records.py
 python -B -m unittest discover -s tests -v
 ```
 
-第一次看最后一行，应为 `done`。第二次能看到两次读取，但最后一行变成了 `limit`。这说明拿到数据和提交结果是两个动作。最后一条命令会在本地运行三组测试，全部通过时显示 `OK`。若提示找不到 labs，请检查终端所在目录。
+先比较 memory 和 save 右侧是否有文件内容，再观察缺少 B 目录中的资料时为什么读到 missing。第三个脚本应先输出 20，再明确拒绝非法页数。若提示找不到 labs，请检查终端所在目录。
 
-浏览器中的交互是**模拟回放**。Python 实验使用固定策略、本机 SQLite 和可信子进程，三个脚本可独立运行。第 47 章的可选 Docker 实验另需本地镜像。临时目录不能隔离不可信代码。请勿将任意外部程序放入该实验。
+网页按钮展示模拟回放。标准库测试默认执行 43 项并跳过 5 项浏览器实测。按[第 48 章](docs/contexts.md)安装 Playwright 并显式启用本机 Edge 测试后，共运行 48 项。本章使用本地提供的虚构页面，不连接真实用户账户。第 47 章的可选 Docker 实验另需本地环境和镜像。独立工作目录不能隔离不可信代码。
 
 ## 离线读与进一步研究
 
 下载并解压仓库后，直接打开 [docs/index.html](docs/index.html) 即可离线阅读与搜索。引用的上游 GitHub 源码需联网访问。修改教材和重建网页见[建站说明](website/README.md)。
 
-- [六个上游项目的选择与证据](project/RESEARCH.md) · [七个模块的职责与交接](project/ARCHITECTURE.md)
+- [上游项目的选择与证据](project/RESEARCH.md) · [七个模块的职责与交接](project/ARCHITECTURE.md)
 - [需求范围](project/REQUIREMENTS.md) · [路线图](project/ROADMAP.md) · [决策记录](project/DECISIONS.md) · [验收清单](project/QUALITY-GATES.md)
 
-读完样章可以验证自己是否能解释和复现三类故障。评估岗位胜任力还需要独立实现、真实负载、上线维护和事故复盘等证据。
+学习时请保留自己的预测、失败轨迹、修改与复测记录。评估岗位胜任力还需要独立实现、真实负载、上线维护和事故复盘等证据。

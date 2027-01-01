@@ -11,9 +11,9 @@
 <search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
-</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>示范章节</strong>
-    <a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" aria-current=page>47　沙箱执行</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">串联项目</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 为什么另建文件夹还不够</a><a href="#s1">🔵 原理篇 · 从故障推导生命周期</a><a href="#s2">🟡 实践篇 · 亲手制造三种结果</a><a href="#s3">🟠 进阶篇 · 从 Docker SDK 的调用链找等待点</a><a href="#s4">🔴 架构篇 · 何时给 Agent 一台独立电脑</a><a href="#s5">自测、面试与交付</a></nav></aside>
-    <article><div class="eyebrow">实验 03　/　Sandbox　 ·　 CH.47</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 为什么另建文件夹还不够</a><a href="#s1">🔵 原理篇 · 从故障推导生命周期</a><a href="#s2">🟡 实践篇 · 亲手制造三种结果</a><a href="#s3">🟠 进阶篇 · 从 Docker SDK 的调用链找等待点</a><a href="#s4">🔴 架构篇 · 何时给 Agent 一台独立电脑</a><a href="#s5">自测、面试与交付</a></details><h1>47｜沙箱：给助手一张用完能收走的工作台</h1>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 为什么另建文件夹还不够</a><a href="#s1">🔵 原理篇 · 从故障推导生命周期</a><a href="#s2">🟡 实践篇 · 亲手制造三种结果</a><a href="#s3">🟠 进阶篇 · 从 Docker SDK 的调用链找等待点</a><a href="#s4">🔴 架构篇 · 何时给 Agent 一台独立电脑</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" aria-current=page>47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a></div></nav></aside>
+    <article><div class="eyebrow">实验 06　/　Sandbox　 ·　 CH.47</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 为什么另建文件夹还不够</a><a href="#s1">🔵 原理篇 · 从故障推导生命周期</a><a href="#s2">🟡 实践篇 · 亲手制造三种结果</a><a href="#s3">🟠 进阶篇 · 从 Docker SDK 的调用链找等待点</a><a href="#s4">🔴 架构篇 · 何时给 Agent 一台独立电脑</a><a href="#s5">自测、面试与交付</a></details><h1>47｜沙箱：给助手一张用完能收走的工作台</h1>
 <blockquote>
 <p>报告已经存好。现在请助手把 <code>pages=20</code> 转成大写预览。假如转换程序卡住、异常退出，或者在目录中留下文件，下一次任务会看到什么？我们会从一个可控的子进程出发，逐项增加约束，再对照 Docker。</p>
 </blockquote>
@@ -633,6 +633,6 @@ python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-c<span class="t
 </span></span><span data-line="62"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;r9&quot;</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reused&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;PAGES=17&quot;</span><span class="tok-p">))</span>
 </span></span><span data-line="63"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">rows</span><span class="tok-p">(),</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;r9&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;done&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages=17&quot;</span><span class="tok-p">)])</span>
 </span></span></code></pre>
-</details><a class="primary" href="map.html">课程总览 →</a></article></div></main>
-<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+</details><a class="primary" href="planning.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>

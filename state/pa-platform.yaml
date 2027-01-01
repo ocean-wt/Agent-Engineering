@@ -1,11 +1,10 @@
 branch: feat/pa-platform
 directory: PA-System-Architecture
-chapter: "31"
-status: review
-initial_commit: "3d571c2"
-article: docs/recovery.md
-lab: labs/recovery.py
-test: tests/test_recovery.py
-answers: solutions/recovery.md
-tests_passed: 5
-next: reader_review
+chapters: ["31", "32"]
+accepted_sample: "31"
+latest_lesson: "32"
+commit: "2077f5c"
+component: labs/events.py
+tests: tests/test_events.py
+component_tests_passed: 5
+next_candidate: "33"

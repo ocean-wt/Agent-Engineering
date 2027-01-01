@@ -1,6 +1,7 @@
 """Check the staged edition, including UTF-8 bytes and offline site navigation."""
 import ast
 import json
+from io import BytesIO
 import posixpath
 import re
 import subprocess
@@ -42,10 +43,14 @@ data = {}
 pages = {}
 links = []
 md = MarkdownIt("commonmark", {"html": False}).enable("table")
-for name in git("ls-files", "-z").decode("utf8").split("\0"):
-    if not name:
-        continue
-    body = git("show", ":" + name).decode("utf8")
+names = git("ls-files", "-z").decode("utf8").rstrip("\0").split("\0")
+requests = "".join(":" + name + "\n" for name in names).encode("utf8")
+blobs = BytesIO(subprocess.check_output(["git", "cat-file", "--batch"], input=requests))
+for name in names:
+    header = blobs.readline().split()
+    require(len(header) == 3 and header[1] == b"blob", f"Bad index entry {name}")
+    body = blobs.read(int(header[2])).decode("utf8")
+    require(blobs.read(1) == b"\n", name)
     files[name] = body
     require(not re.search(r"\?{3,}|\ufffd|\x00", body), f"Check encoding of {name}")
     if name.endswith(".yaml"):
@@ -85,14 +90,22 @@ ids = [f"{i:02}" for i in range(68)]
 require([key for key, _ in rows] == list(catalog) == ids, "Chapter order mismatch")
 for key, title in rows:
     require(catalog[key]["title"] in title, f"Chapter title mismatch {key}")
-review = set()
+published = {}
 project_parts = []
-for track in state["tracks"]:
-    item = data[f"state/{track}.yaml"]
-    key = item["chapter"]
-    review.add(key)
-    require(item["status"] == catalog[key]["status"] == "review", key)
-    article, lab, tests, answers = (files[item[k]] for k in ("article", "lab", "test", "answers"))
+require(state["bulk_authoring_approved"] and state["current_phase"] == 5, "Phase 5 approval")
+for key, title in rows:
+    entry = catalog[key]
+    if entry["status"] == "planned":
+        require("slug" not in entry and "](" not in title, f"Unexpected draft {key}")
+        continue
+    name = entry["slug"]
+    require(entry["status"] in ("accepted", "published") and name not in published, key)
+    require(f"](../docs/{name}.md)" in title, f"Missing chapter link {key}")
+    published[name] = key
+    article, lab, tests, answers = (files[p] for p in (
+        f"docs/{name}.md", f"labs/{name}.py", f"tests/test_{name}.py", f"solutions/{name}.md"))
+    require(f"docs/{name}-answers.html" in pages, f"Missing answers page {key}")
+    require(re.search(r"github\.com/[^/]+/[^/]+/blob/[0-9a-f]{40}/", article), f"Source link {key}")
     require(article.startswith("# " + key) and lab and tests, key)
     lines = lab.splitlines()
     shown = []
@@ -107,16 +120,23 @@ for track in state["tracks"]:
         require(level in article, f"Missing {level} in {key}")
     for i in range(1, 6):
         require(f"L{i}" in article and f"L{i}" in answers, f"Missing L{i} in {key}")
-    html = item["article"].replace(".md", ".html")
-    require({"lab", "walk", "code", "test", "project", "project-code", "project-test"}
-            <= pages[html].ids, html)
+    html = f"docs/{name}.html"
+    required = {"lab", "walk", "code", "test", "project"}
+    if "```python project" in article:
+        required.update({"project-code", "project-test"})
+    require(required <= pages[html].ids, html)
     project_parts.extend(re.findall(r"```python project\n(.*?)\n```", article, re.S))
     require('class="tok-' in files[html], f"Missing highlighting in {key}")
 require(len(project_parts) == 3 and "\n\n\n".join(project_parts) + "\n" == files["report_demo.py"],
         "The three tutorial blocks must reproduce report_demo.py")
-require(review == {k for k in catalog if catalog[k]["status"] != "planned"}, "Review mismatch")
+for track in state["tracks"]:
+    item = data[f"state/{track}.yaml"]
+    require(all(key in published.values() for key in item["chapters"]), track)
+require(len(pages) == len(published) * 2 + 3, "Unexpected page inventory")
+require(set(published) == {p[5:-3] for p in files if p.startswith("docs/") and p.endswith(".md")},
+        "Chapter inventory")
 require(len(pages) == data["state/verification.yaml"]["local"]["browser"]["pages"], "Page count")
 for asset in ("app.js", "style.css"):
     require(files["website/" + asset] == files["docs/" + asset], f"Stale {asset}")
-print(f"UTF-8 OK: {len(files)} files, {len(rows)} chapters, {len(review)} samples, "
+print(f"UTF-8 OK: {len(files)} files, {len(rows)} chapters, {len(published)} published, "
       f"{len(pages)} pages, {len(links)} link references checked (external URLs excluded).")

@@ -1,11 +1,10 @@
 branch: feat/agent-core
 directory: PA-Agent-Core
-chapter: "14"
-status: review
-initial_commit: "562a773"
-article: docs/loop.md
-lab: labs/loop.py
-test: tests/test_loop.py
-answers: solutions/loop.md
-tests_passed: 5
-next: reader_review
+chapters: ["14", "15"]
+accepted_sample: "14"
+latest_lesson: "15"
+commit: "46b608d"
+component: labs/planning.py
+tests: tests/test_planning.py
+component_tests_passed: 5
+next_candidate: "16"

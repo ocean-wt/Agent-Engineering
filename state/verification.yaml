@@ -1,23 +1,25 @@
-edition: "1.0-review.3"
+edition: "phase-5.1"
 local:
   os: Windows
   python: "3.12.7"
-  tests: {command: "python -B -m unittest discover -s tests -v", passed: 20}
-  browser: {engine: Edge, widths_px: [390, 1366], pages: 9, scenarios: 11, result: passed}
+  tests: {command: "python -B -m unittest discover -s tests -v", passed: 48, browser_opt_in: 5, standard_library: 43}
+  browser: {engine: Edge, widths_px: [390, 1366], pages: 21, scenarios: 29, result: passed}
   build: {markdown-it-py: "3.0.0", PyYAML: "6.0.3", Pygments: "2.19.2"}
+  browser_lab: {runtime: "playwright-python 1.55.0", browser: "Edge 159.0.4402.78", fixture: "lesson.invalid", env: "PA_BROWSER_TESTS=1"}
   code_display: {background: "#1e1e1e", themes: [light, dark], copy_source_match: true}
   project: {path: report_demo.py, integration_tests: 5, rebuilt_from_chapters: true}
   review_check: "python -B scripts/check.py"
-  answer_programs_passed: [loop, recovery, sandbox]
+  answer_programs_passed: [loop, recovery, sandbox, process, paths, records, planning, events, contexts]
   debugging_verified: [loop_line_47, recovery_line_31]
   experimental_comparisons:
     - "预算 3 与 2，分别为 done 与 limit"
     - "提交前后退出码 21 与 22，恢复后每个任务只有一份草稿"
     - "slow 等待 1 秒返回 timeout，等待 10 秒返回 PAGES=20"
 simulated: [model_policy, browser_scenarios]
-executed: [python_loop, sqlite_process_exit, concurrent_draft, subprocess_timeout, workspace_cleanup]
+executed: [python_loop, sqlite_process_exit, concurrent_draft, subprocess_timeout, workspace_cleanup, file_lifetime, relative_paths, page_validation, dependency_graph, ordered_prefix, local_browser_contexts]
 static_reading: [smolagents, LangGraph, docker-py, Temporal, OpenSandbox, microsoft-ai-agents-for-beginners]
 unverified:
   - "本机没有 Docker，未验证容器与镜像实验"
   - "未接入真实模型，未验证多机或生产负载"
-reader_review: pending
+  - "未在 Linux 主机或真实云端浏览器服务验证"
+reader_review: template_accepted

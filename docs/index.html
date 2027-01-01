@@ -12,10 +12,10 @@
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
 </div></header><main id="main"><div class="home"><section class="hero">
-<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 自学版 03</div>
+<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 已上线 9 章</div>
 <h1>从一次任务读懂<br>个人智能体<span>。</span></h1>
-<p>两份报告，三次决策，一次意外中断。<br>跟着同一份资料，学会验证、恢复和隔离。</p>
-<a class="primary" href="loop.html">从第一课开始　 ↗</a> <a class="secondary" href="map.html">查看五卷目录 →</a></div>
+<p>从第一次打开终端，到写出能恢复的报告助手。<br>用两份虚构的资料，学会验证、恢复和隔离。</p>
+<a class="primary" href="process.html">从第 00 章开始　 ↗</a> <a class="secondary" href="map.html">查看五卷目录 →</a></div>
 <figure><svg viewBox="0 0 460 288" role="img" aria-label="两份资料 A 十二页和 B 八页经核验进入草稿，合计二十页">
 <defs><pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#729c91" opacity=".45"/></pattern></defs>
 <rect width="460" height="288" rx="20" fill="url(#grid)"/>
@@ -28,13 +28,24 @@
 <rect x="349" y="99" width="81" height="102" rx="10" fill="#c97a4a"/><rect x="341" y="90" width="81" height="102" rx="10" fill="#ffdda2" stroke="#985630" stroke-width="2"/>
 <text x="382" y="144" font-size="34" font-weight="bold" fill="#653c25" text-anchor="middle">20</text>
 <text x="382" y="168" font-size="14" fill="#653c25" text-anchor="middle">总页数</text></svg></figure></section>
-<section><div class="titleline"><h2>三个动手实验</h2><span>可离线阅读 · 无需 API 密钥　<a href="loop.html#project">从空文件做串联项目 →</a></span></div>
-<div class="cards"><a class="card loop" href="loop.html"><div class="eyebrow">01　/　CH.14
+<section class="course-group"><div class="titleline"><h2>01　从零开始</h2><span>打开终端，读写文件，学会校验数据</span></div><div class="cards"><a class="card process" href="process.html"><div class="eyebrow">01　/　CH.00
+    <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>启动</span><span data-node="1"><i>2</i>退出</span><span data-node="2"><i>3</i>重读</span></div><h3>计算机和进程</h3><strong>Process</strong>
+    <p>程序结束后，为什么还能读到刚才的结果？</p><span class="go">阅读与实验　→</span></a><a class="card paths" href="paths.html"><div class="eyebrow">02　/　CH.01
+    <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>定位</span><span data-node="1"><i>2</i>拼接</span><span data-node="2"><i>3</i>读取</span></div><h3>Linux 与路径</h3><strong>Working Directory</strong>
+    <p>同一个程序，换个目录为什么读到了另一份资料？</p><span class="go">阅读与实验　→</span></a><a class="card records" href="records.html"><div class="eyebrow">03　/　CH.02
+    <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>检查</span><span data-node="1"><i>2</i>登记</span><span data-node="2"><i>3</i>求和</span></div><h3>Python 基础</h3><strong>Python</strong>
+    <p>从文件读出 12 和 8，为什么相加会得到 128？</p><span class="go">阅读与实验　→</span></a></div></section><section class="course-group"><div class="titleline"><h2>02　做一个报告助手</h2><span>核验、保存、预览，串起一个完整程序</span></div><div class="cards"><a class="card loop" href="loop.html"><div class="eyebrow">04　/　CH.14
     <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>策略</span><span data-node="1"><i>2</i>读取</span><span data-node="2"><i>3</i>核验</span></div><h3>任务循环</h3><strong>Agent Loop</strong>
-    <p>读完两份报告，助手才可以提交合计。</p><span class="go">阅读与实验　→</span></a><a class="card recovery" href="recovery.html"><div class="eyebrow">02　/　CH.31
+    <p>读完两份报告，助手才可以提交合计。</p><span class="go">阅读与实验　→</span></a><a class="card recovery" href="recovery.html"><div class="eyebrow">05　/　CH.31
     <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>登记</span><span data-node="1"><i>2</i>事务</span><span data-node="2"><i>3</i>回执</span></div><h3>断点恢复</h3><strong>Harness Core</strong>
-    <p>在两次写入之间中断，查明草稿是否已保存。</p><span class="go">阅读与实验　→</span></a><a class="card sandbox" href="sandbox.html"><div class="eyebrow">03　/　CH.47
+    <p>在两次写入之间中断，查明草稿是否已保存。</p><span class="go">阅读与实验　→</span></a><a class="card sandbox" href="sandbox.html"><div class="eyebrow">06　/　CH.47
     <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>分配</span><span data-node="1"><i>2</i>执行</span><span data-node="2"><i>3</i>清理</span></div><h3>沙箱执行</h3><strong>Sandbox</strong>
-    <p>给任务独立的工作目录，让卡住的程序按时退出。</p><span class="go">阅读与实验　→</span></a></div></section></div></main>
-<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+    <p>给任务独立的工作目录，让卡住的程序按时退出。</p><span class="go">阅读与实验　→</span></a></div></section><section class="course-group"><div class="titleline"><h2>03　深入三个工程专题</h2><span>从依赖、顺序和隔离入手排查故障</span></div><div class="cards"><a class="card planning" href="planning.html"><div class="eyebrow">07　/　CH.15
+    <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>建图</span><span data-node="1"><i>2</i>就绪</span><span data-node="2"><i>3</i>汇合</span></div><h3>规划与任务图</h3><strong>Task Graph</strong>
+    <p>两份资料并行读取，怎样保证到齐后才汇总？</p><span class="go">阅读与实验　→</span></a><a class="card events" href="events.html"><div class="eyebrow">08　/　CH.32
+    <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>登记</span><span data-node="1"><i>2</i>补齐</span><span data-node="2"><i>3</i>回放</span></div><h3>会话与事件系统</h3><strong>Event Replay</strong>
+    <p>先收到第 3 条消息，怎么补回缺少的第 2 条？</p><span class="go">阅读与实验　→</span></a><a class="card contexts" href="contexts.html"><div class="eyebrow">09　/　CH.48
+    <b aria-hidden="true">↗</b></div><div class="path"><span data-node="0"><i>1</i>创建</span><span data-node="1"><i>2</i>验证</span><span data-node="2"><i>3</i>回收</span></div><h3>云端浏览器</h3><strong>Browser Context</strong>
+    <p>在本机完成浏览器实验，验证两份草稿互不可见。</p><span class="go">阅读与实验　→</span></a></div></section></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>

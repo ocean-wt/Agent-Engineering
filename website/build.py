@@ -15,10 +15,17 @@ out.mkdir(exist_ok=True, parents=True)
 repo = "https://github.com/ocean-wt/Agent-Engineering"
 md = MarkdownIt("commonmark", {"html": False}).enable("table")
 lessons = {
-    "loop": ("14", "Agent Loop", "任务循环", "读完两份报告，助手才可以提交合计。", "01"),
-    "recovery": ("31", "Harness Core", "断点恢复", "在两次写入之间中断，查明草稿是否已保存。", "02"),
-    "sandbox": ("47", "Sandbox", "沙箱执行", "给任务独立的工作目录，让卡住的程序按时退出。", "03"),
+    "process": ("00", "Process", "计算机和进程", "程序结束后，为什么还能读到刚才的结果？", "01"),
+    "paths": ("01", "Working Directory", "Linux 与路径", "同一个程序，换个目录为什么读到了另一份资料？", "02"),
+    "records": ("02", "Python", "Python 基础", "从文件读出 12 和 8，为什么相加会得到 128？", "03"),
+    "loop": ("14", "Agent Loop", "任务循环", "读完两份报告，助手才可以提交合计。", "04"),
+    "recovery": ("31", "Harness Core", "断点恢复", "在两次写入之间中断，查明草稿是否已保存。", "05"),
+    "sandbox": ("47", "Sandbox", "沙箱执行", "给任务独立的工作目录，让卡住的程序按时退出。", "06"),
+    "planning": ("15", "Task Graph", "规划与任务图", "两份资料并行读取，怎样保证到齐后才汇总？", "07"),
+    "events": ("32", "Event Replay", "会话与事件系统", "先收到第 3 条消息，怎么补回缺少的第 2 条？", "08"),
+    "contexts": ("48", "Browser Context", "云端浏览器", "在本机完成浏览器实验，验证两份草稿互不可见。", "09"),
 }
+report = ("loop", "recovery", "sandbox")
 pages = {"project/CURRICULUM.md": "map", "project/RESEARCH.md": "research"}
 for key in lessons:
     pages[f"docs/{key}.md"] = key
@@ -43,29 +50,41 @@ def write(page, title, content):
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
 </div></header><main id="main">{content}</main>
-<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 示范版 <a href="#main">返回顶部 ↑</a></footer>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
 </body></html>""", encoding="utf8", newline="\n")
 
 
 def diagram(k):
     # The same three-stage path appears in the course overview and live steps.
     names = {"loop": ["策略", "读取", "核验"], "recovery": ["登记", "事务", "回执"],
-             "sandbox": ["分配", "执行", "清理"]}[k]
+             "sandbox": ["分配", "执行", "清理"],
+             "process": ["启动", "退出", "重读"], "paths": ["定位", "拼接", "读取"],
+             "records": ["检查", "登记", "求和"], "planning": ["建图", "就绪", "汇合"],
+             "events": ["登记", "补齐", "回放"], "contexts": ["创建", "验证", "回收"]}[k]
     return '<div class="path">' + "".join(
         f'<span data-node="{i}"><i>{i+1}</i>{name}</span>' for i, name in enumerate(names)
     ) + '</div>'
 
 
-cards = ""
+cards = {}
 for k, (ch, en, title, desc, num) in lessons.items():
-    cards += f"""<a class="card {k}" href="{k}.html"><div class="eyebrow">{num}　/　CH.{ch}
+    cards[k] = f"""<a class="card {k}" href="{k}.html"><div class="eyebrow">{num}　/　CH.{ch}
     <b aria-hidden="true">↗</b></div>{diagram(k)}<h3>{title}</h3><strong>{en}</strong>
     <p>{desc}</p><span class="go">阅读与实验　→</span></a>"""
+groups = [
+    ("01", "从零开始", "打开终端，读写文件，学会校验数据", ("process", "paths", "records")),
+    ("02", "做一个报告助手", "核验、保存、预览，串起一个完整程序", report),
+    ("03", "深入三个工程专题", "从依赖、顺序和隔离入手排查故障", ("planning", "events", "contexts")),
+]
+catalog = "".join(
+    f'<section class="course-group"><div class="titleline"><h2>{number}　{title}</h2>'
+    f'<span>{hint}</span></div><div class="cards">{"".join(cards[k] for k in keys)}</div></section>'
+    for number, title, hint, keys in groups)
 write("index", "首页", f"""<div class="home"><section class="hero">
-<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 自学版 03</div>
+<div><div class="eyebrow"><i class="dot"></i> 中文工程教材　 /　 已上线 9 章</div>
 <h1>从一次任务读懂<br>个人智能体<span>。</span></h1>
-<p>两份报告，三次决策，一次意外中断。<br>跟着同一份资料，学会验证、恢复和隔离。</p>
-<a class="primary" href="loop.html">从第一课开始　 ↗</a> <a class="secondary" href="map.html">查看五卷目录 →</a></div>
+<p>从第一次打开终端，到写出能恢复的报告助手。<br>用两份虚构的资料，学会验证、恢复和隔离。</p>
+<a class="primary" href="process.html">从第 00 章开始　 ↗</a> <a class="secondary" href="map.html">查看五卷目录 →</a></div>
 <figure><svg viewBox="0 0 460 288" role="img" aria-label="两份资料 A 十二页和 B 八页经核验进入草稿，合计二十页">
 <defs><pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#729c91" opacity=".45"/></pattern></defs>
 <rect width="460" height="288" rx="20" fill="url(#grid)"/>
@@ -78,8 +97,7 @@ write("index", "首页", f"""<div class="home"><section class="hero">
 <rect x="349" y="99" width="81" height="102" rx="10" fill="#c97a4a"/><rect x="341" y="90" width="81" height="102" rx="10" fill="#ffdda2" stroke="#985630" stroke-width="2"/>
 <text x="382" y="144" font-size="34" font-weight="bold" fill="#653c25" text-anchor="middle">20</text>
 <text x="382" y="168" font-size="14" fill="#653c25" text-anchor="middle">总页数</text></svg></figure></section>
-<section><div class="titleline"><h2>三个动手实验</h2><span>可离线阅读 · 无需 API 密钥　<a href="loop.html#project">从空文件做串联项目 →</a></span></div>
-<div class="cards">{cards}</div></section></div>""")
+{catalog}</div>""")
 
 lexers = {"python": PythonLexer, "bash": BashLexer, "sql": SqlLexer}
 formatter = HtmlFormatter(nowrap=True, classprefix="tok-")
@@ -130,7 +148,7 @@ for path, page in pages.items():
             sub += 1
             label = tokens[i+1].content
             section = "walk" if label == "跟着行号读完整程序" else f"part{sub}"
-            if label.startswith("串联项目 "):
+            if label.startswith(("串联项目 ", "项目练习 ·")):
                 section = "project"
             t.attrSet("id", section)
         if t.type == "inline":
@@ -157,7 +175,7 @@ for path, page in pages.items():
     if page in lessons:
         ch, en, cn, desc, num = lessons[k]
         before = f'<div class="eyebrow">实验 {num}　/　{en}　 ·　 CH.{ch}</div>'
-        extras = ('<a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">串联项目</a>'
+        extras = ('<a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a>'
                   '<a href="#code">完整程序</a><a href="#test">自动测试</a>')
         before += f'<details class="mobile-toc"><summary>本章目录</summary>{"".join(toc)}</details>'
         panel = f"""<section id="lab" data-lab="{k}"><div class="titleline"><h2>交互实验</h2>
@@ -174,15 +192,18 @@ for path, page in pages.items():
             ("report_demo.py", "project-code", "串联项目成品"),
             ("tests/test_report.py", "project-test", "集成测试"),
         ]:
+            if k not in report:
+                continue
             code = (root / filename).read_text(encoding="utf8")
             body += (f'<details id="{anchor}"><summary>{label} · {filename}</summary>'
                      f'{code_block(code, "python", 1)}</details>')
-        nxt = {"loop":"recovery","recovery":"sandbox","sandbox":"map"}[k]
+        sequence = list(cards) + ["map"]
+        nxt = sequence[sequence.index(k) + 1]
         after = f'<a class="primary" href="{nxt}.html">{"下一课" if nxt!="map" else "课程总览"} →</a>'
     home = '<a href="index.html">← 返回首页</a>'
     sections = "".join(f'<a href="{name}.html" {"aria-current=page" if name==k else ""}>{row[0]}　{row[2]}</a>' for name,row in lessons.items())
-    write(page,title, f"""<div class="layout"><aside><nav aria-label="课程导航">{home}<strong>示范章节</strong>
-    {sections}<strong>本页目录</strong>{extras}{''.join(toc)}</nav></aside>
+    write(page,title, f"""<div class="layout"><aside><nav aria-label="课程导航">{home}<strong>本页目录</strong>{extras}{''.join(toc)}
+    <strong>已上线章节</strong><div class="chapter-list">{sections}</div></nav></aside>
     <article>{before}{body}{after}</article></div>""")
 (out / "search.js").write_text("window.bookIndex="+json.dumps(search,ensure_ascii=False),encoding="utf8")
 print("Built", len(pages)+1, "pages at", out)

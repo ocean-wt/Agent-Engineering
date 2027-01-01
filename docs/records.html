@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02｜Python 基础，为什么 12 加 8 有时会变成 128 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 先认出加号两边是什么</a><a href="#s1">🔵 原理篇 · 先写清楚什么才算一份合格输入</a><a href="#s2">🟡 实践篇 · 先照着做一次，再把它弄坏</a><a href="#s3">🟠 进阶篇 · 从一次异常跟进 Python 的求和实现</a><a href="#s4">🔴 架构篇 · 在哪一层拒绝脏数据</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" aria-current=page>02　Python 基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a></div></nav></aside>
+    <article><div class="eyebrow">实验 03　/　Python　 ·　 CH.02</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 先认出加号两边是什么</a><a href="#s1">🔵 原理篇 · 先写清楚什么才算一份合格输入</a><a href="#s2">🟡 实践篇 · 先照着做一次，再把它弄坏</a><a href="#s3">🟠 进阶篇 · 从一次异常跟进 Python 的求和实现</a><a href="#s4">🔴 架构篇 · 在哪一层拒绝脏数据</a><a href="#s5">自测、面试与交付</a></details><h1>02｜Python 基础，为什么 12 加 8 有时会变成 128</h1>
+<blockquote>
+<p>两个文件分别写着 12 和 8。助手把内容相加，屏幕显示 128。计算机算错了吗？</p>
+</blockquote>
+<p>请先完成 <a href="paths.html">第 01 章</a>。这一章用 Python 3.10+ 标准库，目标是写一个能解释自己为何拒绝输入的页数核对器。</p>
+<h2 id="s0">🟢 基础篇 · 先认出加号两边是什么</h2>
+<p>在终端输入 <code>python</code>，看见 <code>&gt;&gt;&gt;</code> 后逐行输入下面的代码，提示符本身不用输入。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-n">a</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;12&quot;</span>
+<span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;8&quot;</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">+</span> <span class="tok-n">b</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">))</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-nb">int</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">)</span> <span class="tok-o">+</span> <span class="tok-nb">int</span><span class="tok-p">(</span><span class="tok-n">b</span><span class="tok-p">))</span>
+</code></pre>
+<p>第一行把文字 12 与名字 a 关联。引号划定文字范围，不属于文字本身。变量可以想成一张能重新贴到别处的标签。给 a 重新赋值不会追着改掉你此前打印的内容。</p>
+<p>你依次会看到 128、<code>&lt;class 'str'&gt;</code> 和 20。str 是字符串，可以拼接。int 是整数，可以算术相加。int(a) 会试着生成一个整数。随后再执行 <code>print(type(a))</code>，原来的 a 仍指向字符串。除非写 <code>a = int(a)</code>，它不会自动改变。</p>
+<h3 id="part1">学四种收纳方式</h3>
+<pre data-label="Python"><code class="language-python"><span class="tok-n">row</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;12&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">rows</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">row</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;8&quot;</span><span class="tok-p">)]</span>
+<span class="tok-n">notes</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">:</span> <span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">:</span> <span class="tok-mi">8</span><span class="tok-p">}</span>
+<span class="tok-n">expected</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">}</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">rows</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">],</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-n">expected</span><span class="tok-p">)</span>
+</code></pre>
+<ul>
+<li>圆括号里的两个值组成一个元组，代表一条记录。既要知道编号，也要知道对应的值。</li>
+<li>方括号组成列表，保留收到的顺序。位置从 0 开始，rows[0] 就是第一条。相同记录可以出现多次。</li>
+<li>带冒号的花括号组成字典，按编号查找。给同一个键再写一次会替换旧值，所以若想发现重复，必须在写入前检查。</li>
+<li>expected 是集合，只关心有哪些不同编号。set(notes) 取出字典的键组成集合。空花括号是空字典，空集合要写 set()。</li>
+</ul>
+<p>运行后能得到 <code>('A', '12') 8 True</code>。输入 <code>exit()</code> 返回终端。后面的命令要在终端运行。</p>
+<h2 id="s1">🔵 原理篇 · 先写清楚什么才算一份合格输入</h2>
+<p>本课约定每条输入已经拆成一对编号和值。只允许 A 和 B 各出现一次，页数取非负整数，或由半角数字 0 到 9 组成的短字符串。允许前导零，拒绝正负号、空格、小数和真假值。这里采用严格格式，便于复现。接入其他来源时，先重新约定允许的格式。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>输入</th>
+<th>只做转换的隐患</th>
+<th>本课处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&quot;08&quot;</code></td>
+<td>需要说明前导零的含义</td>
+<td>以十进制读为 8</td>
+</tr>
+<tr>
+<td><code>&quot; 8&quot;</code></td>
+<td>转换可能默默去掉空格</td>
+<td>拒绝并检查来源</td>
+</tr>
+<tr>
+<td><code>8.9</code></td>
+<td>转为整数会丢掉小数</td>
+<td>拒绝</td>
+</tr>
+<tr>
+<td><code>True</code></td>
+<td>Python 中可以参与整数加法</td>
+<td>拒绝</td>
+</tr>
+<tr>
+<td><code>0</code></td>
+<td>用真假值检查容易把零当缺失</td>
+<td>接受</td>
+</tr>
+</tbody>
+</table></div>
+<p>为什么不直接用 int？因为能转换只说明语言有办法解释它，业务还要决定这种解释是否允许。试试 <code>python -B -c &quot;print(int(True), int(8.9), int(' 8'))&quot;</code>，结果依次为 1、8、8。三个本应核对的输入变成了普通数字。</p>
+<pre data-label="文本"><code class="language-text">原始记录 → 检查编号 → 检查重复 → 验证并转为整数 → 登记
+               任一失败 → 明确拒绝并停止本次计算
+全部处理完 → 对比编号集合 → 独立求和
+</code></pre>
+<h3 id="part2">证明不会把一份资料算两遍</h3>
+<p>从空字典开始。每次只准写入一个此前不存在的合法编号，写入值已通过页数校验。因此迭代结束后，每个键至多贡献一次。再检查最终键集合与要求完全一致，保证每个键至少贡献一次。两条条件合起来就是恰好一次。</p>
+<p>只检查列表长度为 2 不够，两条 A 也满足。只检查键集合也不够，输入 A、A、B 后字典仍可能只有 A 和 B 两个键。前者缺覆盖，后者把历史中的重复覆盖掉了。</p>
+<section id="lab" data-lab="records"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>检查</span><span data-node="1"><i>2</i>登记</span><span data-node="2"><i>3</i>求和</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先照着做一次，再把它弄坏</h2>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/records.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span>test_records.py<span class="tok-w"> </span>-v
+</code></pre>
+<p>预期先打印 20，再打印 <code>rejected invalid pages</code>。前者是正常结果，后者说明程序识别了 eight，停止本次求和。测试会再次检查顺序交换、零、缺失、重复和陌生编号。</p>
+<p>手算第二个案例。第一轮读取 A 的整数 12，字典成为 <code>{&quot;A&quot;: 12}</code>。第二轮处理 B 时，文字 eight 没有通过检查，赋值语句右边先报错，因此左边没有写进字典。整个函数异常退出，调用者也拿不到半份合计。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–6 行 · 把一种判断命名为函数</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">pages</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">):</span>
+</span></span><span data-line="2"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-nb">int</span> <span class="tok-ow">and</span> <span class="tok-n">value</span> <span class="tok-o">&gt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="3"><span>        <span class="tok-k">return</span> <span class="tok-n">value</span>
+</span></span><span data-line="4"><span>    <span class="tok-k">if</span> <span class="tok-nb">isinstance</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">)</span> <span class="tok-ow">and</span> <span class="tok-n">value</span><span class="tok-o">.</span><span class="tok-n">isascii</span><span class="tok-p">()</span> <span class="tok-ow">and</span> <span class="tok-n">value</span><span class="tok-o">.</span><span class="tok-n">isdecimal</span><span class="tok-p">():</span>
+</span></span><span data-line="5"><span>        <span class="tok-k">return</span> <span class="tok-nb">int</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">)</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;invalid pages&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　def 定义函数。括号内是本次调用交进来的值。冒号后方缩进的语句构成函数体。</li>
+<li><strong>2–3 行</strong>　两个判断用 and 连接，必须同时成立。精确检查 int，再检查不小于零。满足就 return，立刻交还该值。</li>
+<li><strong>4–5 行</strong>　只有先确认是字符串，才调用字符串的检查方法。isascii 限定字符范围，isdecimal 要求非空且都是十进制数字。通过后才转整数。</li>
+<li><strong>6 行</strong>　走到这里说明前面都没有返回。raise 抛出异常，交给调用者决定如何呈现。</li>
+</ul>
+<h4>第 9–19 行 · 按编号核对</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="9"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">total</span><span class="tok-p">(</span><span class="tok-n">rows</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">notes</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">raw</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown report&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-n">notes</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;duplicate report&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>        <span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">pages</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>    <span class="tok-k">if</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">}:</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;missing report&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>    <span class="tok-k">return</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">())</span>
+</span></span></code></pre>
+<ul>
+<li><strong>9–10 行</strong>　每次调用都建立一份新的登记表，两次任务不会沿用上次的值。</li>
+<li><strong>11 行</strong>　for 逐条取记录，逗号左右分别接住编号和原始页数。第一次 key 是 A，raw 是文字 12。</li>
+<li><strong>12–13 行</strong>　not in 判断编号是否在允许集合之外。未知编号直接拒绝。</li>
+<li><strong>14–15 行</strong>　检查字典中是否已有同名键。即使此前登记了零页也算存在。</li>
+<li><strong>16 行</strong>　先调用 pages，成功才把返回的整数写入登记表。不要同时保存未经校验的旧值。</li>
+<li><strong>17–18 行</strong>　缩进回到循环外，所有资料处理完才检查覆盖范围。若在第一轮就检查，所有正常请求都会被误拒绝。</li>
+<li><strong>19 行</strong>　values 只取页数，sum 返回合计。</li>
+</ul>
+<h4>第 22–27 行 · 让一个失败不影响下一组输入</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="22"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>    <span class="tok-k">for</span> <span class="tok-n">data</span> <span class="tok-ow">in</span> <span class="tok-p">[[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;12&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;8&quot;</span><span class="tok-p">)],</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">12</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;eight&quot;</span><span class="tok-p">)]]:</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">total</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">))</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;rejected&quot;</span><span class="tok-p">,</span> <span class="tok-n">error</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>22 行</strong>　直接运行程序时才执行后面的演示。</li>
+<li><strong>23 行</strong>　外层列表有两组测试数据。每次给 data 分配一组，两组分别调用 total。</li>
+<li><strong>24–25 行</strong>　在 try 范围内尝试计算，若出现对应异常，print 拿不到正常参数。</li>
+<li><strong>26–27 行</strong>　except 只处理 ValueError，把具体原因保存在 error 中并打印。没有捕获的程序错误仍会向外传播。</li>
+</ul>
+<h3 id="project">项目练习 · 把上一章两个文件读出的结果送进来</h3>
+<p>在仓库根目录新建 <code>my_total.py</code>，保存以下程序。第一行和第二行分别复用路径实验与本章的计算器。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.paths</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">compare</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.records</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">total</span>
+
+<span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">compare</span><span class="tok-p">()</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;raw&quot;</span><span class="tok-p">,</span> <span class="tok-n">a</span> <span class="tok-o">+</span> <span class="tok-n">b</span><span class="tok-p">)</span>
+<span class="tok-n">checked</span> <span class="tok-o">=</span> <span class="tok-n">total</span><span class="tok-p">([(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-n">a</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-n">b</span><span class="tok-p">)])</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;checked&quot;</span><span class="tok-p">,</span> <span class="tok-n">checked</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">checked</span> <span class="tok-o">==</span> <span class="tok-mi">20</span>
+</code></pre>
+<p>执行 <code>python -B my_total.py</code>，应显示 raw 128 和 checked 20。下一轮只把 compare() 改成 compare(False)。B 变成 missing，程序会在 total 里拒绝它。不要把 missing 替换成 0。0 表示已经查过且这份资料没有页数，missing 表示尚无可用证据。</p>
+<p>再试一条命令 <code>python -B -c &quot;from labs.records import total; print(total([('A', 12), ('A', 8)]))&quot;</code>。最后一行应含 duplicate report。只改第二个编号为 B 再运行，观察能否恢复成 20。</p>
+<h2 id="s3">🟠 进阶篇 · 从一次异常跟进 Python 的求和实现</h2>
+<p>执行 <code>python -B -m pdb labs/records.py</code>。输入 <code>b 16</code>、<code>c</code>、<code>p (key, raw, notes)</code>，第一轮看到 A 和空表。输入 <code>n</code> 再看 <code>p notes</code>，注意整数 12 已没有引号。输入 <code>b 6</code>，再输入 <code>disable 1</code> 禁用刚才的第一个断点，<code>c</code> 继续，<code>p value</code> 应为 eight。用 <code>where</code> 查看 total 调用 pages 的位置，最后 <code>q</code> 退出。</p>
+<p>阅读 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Python/bltinmodule.c#L2492-L2542">CPython 3.12.7 的 builtin_sum_impl 第 2492–2542 行</a>。先沿变量名阅读，不要求你会写 C。第 2498 行取得能逐个取元素的迭代器。第 2502–2507 行说明没有给起点时用整数零。第 2531 行后开始针对某些数值类型走优化路径。</p>
+<p>这解释了 <code>sum([])</code> 为什么会给 0。语言允许运算有一个默认起点，但本业务空输入是资料丢失。若把第 17 行的完整性检查删掉，程序就可能把空任务交付成零页。读库源码后还得回到自己的业务约束。</p>
+<h2 id="s4">🔴 架构篇 · 在哪一层拒绝脏数据</h2>
+<p>资料接入层保留来源和版本，按契约解析类型。任务层核对需要的编号。结果层独立验收。这三种检查保护不同的事实。即使是合法整数，来自旧版报告的 8 也可能已经过期。</p>
+<p>假设有 N 条记录和 K 个不同编号。按键查重在常见情况下每次查找近似常数时间，总体平均处理工作量与 N 成正比，保存登记表的空间随 K 增长。每次都从头扫描已读列表，最坏要比较 <code>N(N−1)/2</code> 次。这里忽略了单条文本长度。真实服务还需限制输入长度与页数上限，避免花很长时间转换不合理的数字。</p>
+<p>若上游开始提供含单位的字符串，先在独立版本中明确允许格式，用旧样例和新样例同时回归。出现误接受时回退解析器，并保留可供重新读取的来源引用。不要在日志里原样记录含个人信息的文件内容。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　列表和字典分别保留了哪些信息？</li>
+<li><strong>L2</strong>　输入 A=0、B=&quot;08&quot; 时逐步写出 notes 和结果。</li>
+<li><strong>L3</strong>　把允许输入收紧到最多四位数字，应同时检查哪些入口？</li>
+<li><strong>L4</strong>　面试追问，为什么 len(rows)==2 不足以判定两份都到齐？</li>
+<li><strong>L5</strong>　如果资料格式正确但版本过期，谁应该拒绝它？</li>
+</ul>
+<p><a href="records-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">pages</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">):</span>
+</span></span><span data-line="2"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-nb">int</span> <span class="tok-ow">and</span> <span class="tok-n">value</span> <span class="tok-o">&gt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="3"><span>        <span class="tok-k">return</span> <span class="tok-n">value</span>
+</span></span><span data-line="4"><span>    <span class="tok-k">if</span> <span class="tok-nb">isinstance</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">,</span> <span class="tok-nb">str</span><span class="tok-p">)</span> <span class="tok-ow">and</span> <span class="tok-n">value</span><span class="tok-o">.</span><span class="tok-n">isascii</span><span class="tok-p">()</span> <span class="tok-ow">and</span> <span class="tok-n">value</span><span class="tok-o">.</span><span class="tok-n">isdecimal</span><span class="tok-p">():</span>
+</span></span><span data-line="5"><span>        <span class="tok-k">return</span> <span class="tok-nb">int</span><span class="tok-p">(</span><span class="tok-n">value</span><span class="tok-p">)</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;invalid pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="7"><span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">total</span><span class="tok-p">(</span><span class="tok-n">rows</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">notes</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">raw</span> <span class="tok-ow">in</span> <span class="tok-n">rows</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unknown report&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-n">notes</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;duplicate report&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>        <span class="tok-n">notes</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">pages</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>    <span class="tok-k">if</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;B&quot;</span><span class="tok-p">}:</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;missing report&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>    <span class="tok-k">return</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">notes</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">())</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>
+</span></span><span data-line="22"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>    <span class="tok-k">for</span> <span class="tok-n">data</span> <span class="tok-ow">in</span> <span class="tok-p">[[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;12&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;8&quot;</span><span class="tok-p">)],</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">12</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;eight&quot;</span><span class="tok-p">)]]:</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">total</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">))</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;rejected&quot;</span><span class="tok-p">,</span> <span class="tok-n">error</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.records</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">pages</span><span class="tok-p">,</span> <span class="tok-n">total</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">RecordTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_valid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">total</span><span class="tok-p">([(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;8&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">12</span><span class="tok-p">)]),</span> <span class="tok-mi">20</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">total</span><span class="tok-p">([(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;0&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)]),</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_invalid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-p">[</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-kc">False</span><span class="tok-p">,</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;-1&quot;</span><span class="tok-p">,</span> <span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot; 8&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;８&quot;</span><span class="tok-p">,</span> <span class="tok-mf">8.0</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">]:</span>
+</span></span><span data-line="12"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">subTest</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-o">=</span><span class="tok-n">x</span><span class="tok-p">),</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>                <span class="tok-n">pages</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_missing</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;missing&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>            <span class="tok-n">total</span><span class="tok-p">([(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">12</span><span class="tok-p">)])</span>
+</span></span><span data-line="18"><span>
+</span></span><span data-line="19"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_duplicate</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;duplicate&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>            <span class="tok-n">total</span><span class="tok-p">([(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;B&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">)])</span>
+</span></span><span data-line="22"><span>
+</span></span><span data-line="23"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_unknown</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="25"><span>            <span class="tok-n">total</span><span class="tok-p">([(</span><span class="tok-s2">&quot;A&quot;</span><span class="tok-p">,</span> <span class="tok-mi">12</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;C&quot;</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">)])</span>
+</span></span></code></pre>
+</details><a class="primary" href="loop.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

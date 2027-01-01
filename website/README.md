@@ -1,10 +1,10 @@
-# 静态试读站
+# 教材静态站点
 
 只想读书时，下载仓库并解压，双击 docs/index.html 即可。按 / 搜索，使用目录进入实验。正文、程序、测试与独立题解均可离线阅读。外部参考和 GitHub 链接仍需网络。浏览器打印可保存单章 PDF。
 
 ## 重建
 
-从仓库根目录运行。实验只依赖 Python 标准库，建站另需 Python 3.10+ 和 [requirements.txt](requirements.txt) 中的库。以下 PowerShell 命令将临时文件和依赖放在当前仓库的 .local 下。
+从仓库根目录运行。基础实验只依赖 Python 标准库，第 48 章浏览器实测另需 Playwright 和 Edge。建站另需 Python 3.10+ 和 [requirements.txt](requirements.txt) 中的库。以下 PowerShell 命令将临时文件和依赖放在当前仓库的 .local 下。
 
 ```powershell
 $local = Join-Path (Get-Location) '.local'
