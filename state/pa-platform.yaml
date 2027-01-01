@@ -1,10 +1,10 @@
 branch: feat/pa-platform
 directory: PA-System-Architecture
-chapters: ["31", "32", "33", "34", "35", "36"]
+chapters: ["31", "32", "33", "34", "35", "36", "37", "38"]
 accepted_sample: "31"
-latest_lesson: "36"
-commit: "904cced"
-component: labs/adapters.py
-tests: tests/test_adapters.py
+latest_lesson: "38"
+commit: "738443d"
+component: labs/receipts.py
+tests: tests/test_receipts.py
 component_tests_passed: 6
-next_candidate: "37"
+next_candidate: "39"

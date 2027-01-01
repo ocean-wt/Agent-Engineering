@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>22｜记忆写入，这次只要摘要，能不能记成长期偏好？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 先给便签写上使用范围</a><a href="#s1">🔵 原理篇 · 为什么一个“是”还不够</a><a href="#s2">🟡 实践篇 · 让同一候选经历拒绝、保存和重复投递</a><a href="#s3">🟠 进阶篇 · 沿着消息追到存储副作用</a><a href="#s4">🔴 架构篇 · 把批准、写入和索引更新分开核验</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" >12　向量与检索</a><a href="stream.html" >13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" >20　压缩与预算</a><a href="adapters.html" >36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a><a href="rerank.html" >21　检索与重排</a><a href="memory.html" aria-current=page>22　记忆写入</a><a href="routing.html" >37　模型路由与降级</a><a href="receipts.html" >38　外部服务集成</a><a href="retry.html" >53　工具可靠性</a><a href="checkpoint.html" >54　长任务与状态存储</a></div></nav></aside>
+    <article><div class="eyebrow">实验 35　/　Memory Admission　 ·　 CH.22</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 先给便签写上使用范围</a><a href="#s1">🔵 原理篇 · 为什么一个“是”还不够</a><a href="#s2">🟡 实践篇 · 让同一候选经历拒绝、保存和重复投递</a><a href="#s3">🟠 进阶篇 · 沿着消息追到存储副作用</a><a href="#s4">🔴 架构篇 · 把批准、写入和索引更新分开核验</a><a href="#s5">自测、面试与交付</a></details><h1>22｜记忆写入，这次只要摘要，能不能记成长期偏好？</h1>
+<blockquote>
+<p>你请助手把这次报告改成项目符号。它很配合。第二天写给客户的正式信件也变成了项目符号。系统在哪一步把一次请求变成了永久偏好？</p>
+</blockquote>
+<p>先读 <a href="assembly.html">19 上下文组装</a> 和 <a href="compression.html">20 压缩与预算</a>。这次把“以后可以使用什么”单独做成一个决策。 基础实验使用 Python 3.10+ 标准库和虚构数据。</p>
+<h2 id="s0">🟢 基础篇 · 先给便签写上使用范围</h2>
+<p>同事在便利贴上写“请用列表”。你得知道是谁写的、指哪份报告、下次还能不能用。程序更容易出错，因为只要写入共享记录，许多后续任务都可能读到。便签可以靠记忆补足语境，程序需要把语境变成字段。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>用户说的话</th>
+<th>信息类型</th>
+<th>建议处置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>这一次用列表</td>
+<td>临时要求</td>
+<td>留在当前任务</td>
+</tr>
+<tr>
+<td>这份报告有 20 页</td>
+<td>可核对的事实</td>
+<td>附到报告版本，换版后重新验证</td>
+</tr>
+<tr>
+<td>以后工作报告都用列表</td>
+<td>持续偏好</td>
+<td>生成待确认候选</td>
+</tr>
+<tr>
+<td>资料里说作者爱用列表</td>
+<td>他人陈述</td>
+<td>不推断为当前用户的偏好</td>
+</tr>
+</tbody>
+</table></div>
+<p>候选（Candidate）是一条准备请用户核准的记录。来源（Source）回答依据在哪条消息，作用域（Scope）限定能影响哪些任务。授权要指向具体内容。哪怕一句话含有“以后”，本课采用的策略仍要求单独确认。</p>
+<h2 id="s1">🔵 原理篇 · 为什么一个“是”还不够</h2>
+<p>用户看过工作区的一张候选卡片。确认按钮返回时，界面可能已经切换到私人空间。若只传 True，写入函数无法判断用户究竟答应了哪一条。把确认时的快照与待写入对象逐字段比较，再核对当前用户和空间，就能拒绝这种错配。</p>
+<pre data-label="文本"><code class="language-text">用户原话 → 临时候选 → 确认快照相符吗 → 当前身份和空间相符吗 → 查已有记录
+                └→ 未确认就结束                         ├→ 新键写入
+                                                       └→ 相同复用，冲突复核
+</code></pre>
+<p>用三元组（用户，空间，偏好类型）作键。假设工作区的格式偏好已经有一条，同一确认重复送来，条数仍是 1。换成私人空间，即使内容相同也需要另一份确认。换成另一条来源消息，证据已经不同，本课选择复核，避免覆盖旧来源。</p>
+<p>这个实验信任调用者传来的身份与确认快照。对象相等只能证明内容相符，实际系统还需要受信的确认渠道。</p>
+<section id="lab" data-lab="memory"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>提取</span><span data-node="1"><i>2</i>核准</span><span data-node="2"><i>3</i>写入</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 让同一候选经历拒绝、保存和重复投递</h2>
+<p>在含 README.md 的仓库根目录打开终端，逐行运行下面两条命令。如果看到 <code>&gt;&gt;&gt;</code>，先输入 <code>exit()</code> 离开 Python 交互环境。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/memory.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_memory.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>第一条命令的输出如下。第二条应运行 6 项测试，以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">denied 0
+saved 1
+same 1
+</code></pre>
+<p>第一列是决策，第二列是当前字典大小。第一次没有确认，第二次提供与候选相同的快照，第三次原样重放。退出程序后字典消失，实验只验证长期记忆的准入规则。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>以下片段来自同一个<a href="#code">实验文件</a>。按原始行号对照阅读，运行时保留缩进并使用完整文件。</p>
+<h4>第 1–10 行 · 让确认指向一份固定内容</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Candidate</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">user</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">scope</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">source</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">kind</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">value</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1–5 行</strong>　dataclass 自动生成初始化和按字段比较的方法。frozen=True 阻止普通属性赋值修改快照。</li>
+<li><strong>6–8 行</strong>　user、scope 和 source 分别记录归属、使用场合与证据编号。</li>
+<li><strong>9–10 行</strong>　kind 是偏好类型，value 是规范值。只保存必要字段。</li>
+</ul>
+<h4>第 13–16 行 · 把提取和存储拆开</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="13"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">propose</span><span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">source</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">if</span> <span class="tok-n">text</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">return</span> <span class="tok-n">Candidate</span><span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">source</span><span class="tok-p">,</span> <span class="tok-s2">&quot;format&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bullets&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">return</span> <span class="tok-kc">None</span>
+</span></span></code></pre>
+<ul>
+<li><strong>13–15 行</strong>　输入来自用户通道。为了能手算，只认一句固定英文，意思是以后一直使用项目符号。</li>
+<li><strong>16 行</strong>　其他输入返回 None，不尝试猜测近义句，整个函数没有接触存储。</li>
+</ul>
+<h4>第 19–27 行 · 逐项检查准入条件</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="19"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">save</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-p">,</span> <span class="tok-n">approved</span><span class="tok-p">,</span> <span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">if</span> <span class="tok-n">item</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span> <span class="tok-ow">or</span> <span class="tok-n">approved</span> <span class="tok-o">!=</span> <span class="tok-n">item</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">scope</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-nb">all</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">()</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">source</span><span class="tok-p">)):</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">kind</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;format&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bullets&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>19–21 行</strong>　item 是当前候选，approved 是确认过的快照。无候选或二者不等就结束。</li>
+<li><strong>22–23 行</strong>　即使内容匹配，当前调用身份与作用域也必须匹配。</li>
+<li><strong>24–25 行</strong>　假设字段是字符串。strip 去掉两端空白，all 要求每一项去掉空白后都非空。</li>
+<li><strong>26–27 行</strong>　只接受约定的格式偏好，阻止其他字段混入。</li>
+</ul>
+<h4>第 28–32 行 · 把真正的写操作放在最后</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="28"><span>    <span class="tok-n">key</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">kind</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-n">store</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;same&quot;</span> <span class="tok-k">if</span> <span class="tok-n">store</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-n">item</span> <span class="tok-k">else</span> <span class="tok-s2">&quot;review&quot;</span>
+</span></span><span data-line="31"><span>    <span class="tok-n">store</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">item</span>
+</span></span><span data-line="32"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;saved&quot;</span>
+</span></span></code></pre>
+<ul>
+<li><strong>28 行</strong>　三元组可以作字典键。来源没有放进键，才有机会发现同一偏好来源变化。</li>
+<li><strong>29–30 行</strong>　已有键时比较整条记录，相同返回 same，其他情况交给 review，不覆盖。</li>
+<li><strong>31–32 行</strong>　到这里才新增记录并报告 saved。</li>
+</ul>
+<h4>第 35–39 行 · 重放按钮事件</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="35"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>    <span class="tok-n">records</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="37"><span>    <span class="tok-n">candidate</span> <span class="tok-o">=</span> <span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;work&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;m7&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>    <span class="tok-k">for</span> <span class="tok-n">decision</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-n">candidate</span><span class="tok-p">,</span> <span class="tok-n">candidate</span><span class="tok-p">):</span>
+</span></span><span data-line="39"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">records</span><span class="tok-p">,</span> <span class="tok-n">candidate</span><span class="tok-p">,</span> <span class="tok-n">decision</span><span class="tok-p">,</span> <span class="tok-s2">&quot;u1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;work&quot;</span><span class="tok-p">),</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">records</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>35–37 行</strong>　创建空字典，用工作区消息 m7 生成候选。</li>
+<li><strong>38–39 行</strong>　循环里先执行 save 再计算长度。两次 candidate 模拟同一确认送达两遍。</li>
+</ul>
+<h3 id="project">项目练习 · 在点击确认之前切换工作区</h3>
+<p>在仓库根目录保存为 <code>try_memory.py</code>，在终端运行 <code>python -B try_memory.py</code>。先在纸上写出预测，再看断言是否通过。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.memory</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">propose</span><span class="tok-p">,</span> <span class="tok-n">save</span>
+
+<span class="tok-n">x</span> <span class="tok-o">=</span> <span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;work&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;m7&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">store</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+<span class="tok-k">for</span> <span class="tok-n">scope</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;home&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;work&quot;</span><span class="tok-p">):</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-s2">&quot;u1&quot;</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">),</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-p">))</span>
+<span class="tok-k">assert</span> <span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;u1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;work&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;format&quot;</span><span class="tok-p">)]</span>
+</code></pre>
+<p>应看到 home denied 0 和 work saved 1。再把原话换成 Only today，两个空间都应拒绝，原断言会失败。把断言改成 <code>assert not store</code>，验证这次要求没有被长期保存。</p>
+<h2 id="s3">🟠 进阶篇 · 沿着消息追到存储副作用</h2>
+<p>读 <a href="https://github.com/mem0ai/mem0/blob/ed5a1e9fc68fcd7671a70c33a540d24573755449/mem0/memory/main.py#L315-L334">Mem0 的逐条消息分支</a>。第 322–323 行跳过系统角色，第 325–330 行复制元数据并记录角色与可选的参与者，第 332–334 行取内容、算向量并创建记录。继续看同文件第 853–866 行，向量插入与历史写入是两处调用。如果不允许保存，应该在内容进入这些处理前拦下。不能从跳过系统消息推断用户已同意。</p>
+<p>在终端运行 <code>python -B -m pdb labs/memory.py</code>。看到 <code>(Pdb)</code> 后，依次输入 <code>b 20</code>、<code>c</code>、<code>p (approved, len(store))</code>，分别设置断点、继续执行和查看现场。第一次停下应看到 <code>(None, 0)</code>。 再输入 <code>c</code> 和 <code>p approved == item</code>，第二轮应为 True。若没有确认却产生了记录，先查是否还有其他写入路径，再查测试是否复用了旧字典。 输入 <code>q</code> 退出调试。</p>
+<h2 id="s4">🔴 架构篇 · 把批准、写入和索引更新分开核验</h2>
+<p>前台展示将保存的规范值和适用空间。授权服务绑定用户、候选版本、有效期，支持撤回。记忆模块校验授权，在事务中使用唯一键处理并发，把需要更新索引的事件和正式记录一起提交。索引服务只处理已获准的数据。第 23 章将继续讨论纠错和撤销。</p>
+<p>假设每天生成 1000 条候选，只有 20% 获准，每条正式记录 500 字节，每天新增约 100000 字节，未计索引与备份。若把全部候选原文写入日志，未确认信息也会在旁路长期保留。排查时只记录必要的决策码和受控编号。</p>
+<p>若发布后出现跨空间误写，先关闭新写入，按规则版本隔离受影响记录并阻止召回，再核查索引和副本。回退程序版本无法自动清除已经写入的内容。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　“本次用列表”和“总用列表”分别属于哪一层？</li>
+<li><strong>L2</strong>　同一候选先无批准，再批准两次，条数如何变化？</li>
+<li><strong>L3</strong>　怎样证明旧确认不能批准新来源？</li>
+<li><strong>L4</strong>　review 出现时，如何判断是重复点击还是证据变化？</li>
+<li><strong>L5</strong>　两个请求同时写同一键怎样处理？</li>
+</ul>
+<p><a href="memory-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Candidate</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">user</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">scope</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">source</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">kind</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">value</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">propose</span><span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">source</span><span class="tok-p">,</span> <span class="tok-n">text</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>    <span class="tok-k">if</span> <span class="tok-n">text</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">return</span> <span class="tok-n">Candidate</span><span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">source</span><span class="tok-p">,</span> <span class="tok-s2">&quot;format&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bullets&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">return</span> <span class="tok-kc">None</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>
+</span></span><span data-line="19"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">save</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-p">,</span> <span class="tok-n">approved</span><span class="tok-p">,</span> <span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">):</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">if</span> <span class="tok-n">item</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span> <span class="tok-ow">or</span> <span class="tok-n">approved</span> <span class="tok-o">!=</span> <span class="tok-n">item</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">scope</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-nb">all</span><span class="tok-p">(</span><span class="tok-n">x</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">()</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">source</span><span class="tok-p">)):</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">kind</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">value</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;format&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bullets&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;denied&quot;</span>
+</span></span><span data-line="28"><span>    <span class="tok-n">key</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-n">user</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">,</span> <span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">kind</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-n">store</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;same&quot;</span> <span class="tok-k">if</span> <span class="tok-n">store</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-n">item</span> <span class="tok-k">else</span> <span class="tok-s2">&quot;review&quot;</span>
+</span></span><span data-line="31"><span>    <span class="tok-n">store</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">item</span>
+</span></span><span data-line="32"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;saved&quot;</span>
+</span></span><span data-line="33"><span>
+</span></span><span data-line="34"><span>
+</span></span><span data-line="35"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="36"><span>    <span class="tok-n">records</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="37"><span>    <span class="tok-n">candidate</span> <span class="tok-o">=</span> <span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;work&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;m7&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="38"><span>    <span class="tok-k">for</span> <span class="tok-n">decision</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-n">candidate</span><span class="tok-p">,</span> <span class="tok-n">candidate</span><span class="tok-p">):</span>
+</span></span><span data-line="39"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">records</span><span class="tok-p">,</span> <span class="tok-n">candidate</span><span class="tok-p">,</span> <span class="tok-n">decision</span><span class="tok-p">,</span> <span class="tok-s2">&quot;u1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;work&quot;</span><span class="tok-p">),</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">records</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.memory</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">propose</span><span class="tok-p">,</span> <span class="tok-n">save</span><span class="tok-p">,</span> <span class="tok-n">Candidate</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">LessonTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_temporary</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertIsNone</span><span class="tok-p">(</span><span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;Only today&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertIsNone</span><span class="tok-p">(</span><span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;20 pages&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_no_consent</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-n">store</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">x</span> <span class="tok-o">=</span> <span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertFalse</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_separation</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-n">x</span> <span class="tok-o">=</span> <span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">for</span> <span class="tok-n">who</span><span class="tok-p">,</span> <span class="tok-n">scope</span> <span class="tok-ow">in</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;a&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;home&quot;</span><span class="tok-p">)]:</span>
+</span></span><span data-line="19"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">({},</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-n">who</span><span class="tok-p">,</span> <span class="tok-n">scope</span><span class="tok-p">),</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_changed</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">,</span> <span class="tok-n">ref</span><span class="tok-p">,</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">ref</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;n&quot;</span><span class="tok-p">)]</span>
+</span></span><span data-line="23"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">({},</span> <span class="tok-n">b</span><span class="tok-p">,</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>
+</span></span><span data-line="25"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_replay</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>        <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">propose</span><span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">,</span> <span class="tok-n">ref</span><span class="tok-p">,</span> <span class="tok-s2">&quot;Always use bullets&quot;</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">ref</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;n&quot;</span><span class="tok-p">)]</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">store</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="28"><span>        <span class="tok-n">results</span> <span class="tok-o">=</span> <span class="tok-p">[</span><span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">)</span> <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span><span class="tok-p">)]</span>
+</span></span><span data-line="29"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">results</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;same&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;review&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="30"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">list</span><span class="tok-p">(</span><span class="tok-n">store</span><span class="tok-o">.</span><span class="tok-n">values</span><span class="tok-p">()),</span> <span class="tok-p">[</span><span class="tok-n">a</span><span class="tok-p">])</span>
+</span></span><span data-line="31"><span>
+</span></span><span data-line="32"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_invalid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>        <span class="tok-k">for</span> <span class="tok-n">x</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">Candidate</span><span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;format&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;bullets&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="34"><span>                  <span class="tok-n">Candidate</span><span class="tok-p">(</span><span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;m&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;note&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;other&quot;</span><span class="tok-p">)):</span>
+</span></span><span data-line="35"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">save</span><span class="tok-p">({},</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-n">x</span><span class="tok-p">,</span> <span class="tok-s2">&quot;u&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;w&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="routing.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

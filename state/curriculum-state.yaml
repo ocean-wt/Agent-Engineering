@@ -19,8 +19,8 @@
 "18": {volume: "I", title: "长程状态", status: published, slug: history}
 "19": {volume: "I", title: "上下文组装", status: published, slug: assembly}
 "20": {volume: "I", title: "压缩与预算", status: published, slug: compression}
-"21": {volume: "I", title: "检索与重排", status: planned}
-"22": {volume: "I", title: "记忆写入", status: planned}
+"21": {volume: "I", title: "检索与重排", status: published, slug: rerank}
+"22": {volume: "I", title: "记忆写入", status: published, slug: memory}
 "23": {volume: "I", title: "记忆召回与纠错", status: planned}
 "24": {volume: "I", title: "Tool 与 Schema", status: planned}
 "25": {volume: "I", title: "Skills", status: planned}
@@ -35,8 +35,8 @@
 "34": {volume: "II", title: "上下文与执行交接", status: published, slug: handoff}
 "35": {volume: "II", title: "工具平台", status: published, slug: registry}
 "36": {volume: "II", title: "模型适配器", status: published, slug: adapters}
-"37": {volume: "II", title: "模型路由与降级", status: planned}
-"38": {volume: "II", title: "外部服务集成", status: planned}
+"37": {volume: "II", title: "模型路由与降级", status: published, slug: routing}
+"38": {volume: "II", title: "外部服务集成", status: published, slug: receipts}
 "39": {volume: "II", title: "长期记忆生命周期", status: planned}
 "40": {volume: "II", title: "评测 Case 库", status: planned}
 "41": {volume: "II", title: "Grader 校准", status: planned}
@@ -51,8 +51,8 @@
 "50": {volume: "III", title: "文件系统和网络", status: published, slug: access}
 "51": {volume: "III", title: "虚拟机与 MicroVM", status: published, slug: boot}
 "52": {volume: "III", title: "沙箱池与快照", status: published, slug: pool}
-"53": {volume: "III", title: "工具可靠性", status: planned}
-"54": {volume: "III", title: "长任务与状态存储", status: planned}
+"53": {volume: "III", title: "工具可靠性", status: published, slug: retry}
+"54": {volume: "III", title: "长任务与状态存储", status: published, slug: checkpoint}
 "55": {volume: "III", title: "记忆基础服务", status: planned}
 "56": {volume: "III", title: "并发与资源调度", status: planned}
 "57": {volume: "III", title: "模型网关性能", status: planned}

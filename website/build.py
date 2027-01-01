@@ -48,6 +48,12 @@ lessons = {
     "compression": ("20", "Context Budget", "压缩与预算", "只留最近几行，用户最早提出的两条要求还在吗？"),
     "adapters": ("36", "Model Adapter", "模型适配器", "把两种流式回复翻译成统一事件，保留停止原因。"),
     "pool": ("52", "Sandbox Pool", "沙箱池与快照", "提前准备好环境，怎样避免把旧草稿交给下一位？"),
+    "rerank": ("21", "Hybrid Retrieval", "检索与重排", "命中旧条款时，怎样证明引用仍然有效？"),
+    "memory": ("22", "Memory Admission", "记忆写入", "这次只要摘要，能不能记成长期偏好？"),
+    "routing": ("37", "Model Routing", "模型路由与降级", "首选模型停机，能把私有报告发往云端吗？"),
+    "receipts": ("38", "Service Receipts", "外部服务集成", "保存超时后，哪一张回执能证明草稿已保存？"),
+    "retry": ("53", "Retry Budget", "工具可靠性", "一次查询允许等多久，什么时候应停止重试？"),
+    "checkpoint": ("54", "Durable Checkpoints", "长任务与状态存储", "任务换人后，怎样保住进度并拒绝迟到的提交？"),
 }
 report = ("loop", "recovery", "sandbox")
 pages = {"project/CURRICULUM.md": "map", "project/RESEARCH.md": "research"}
@@ -96,7 +102,13 @@ def diagram(k):
              "registry": ["发现", "调用", "校验"], "boot": ["准备", "启动", "探测"],
              "vectors": ["缩放", "打分", "排序"], "stream": ["收包", "拼接", "结束"],
              "assembly": ["规则", "取材", "核对"], "compression": ["预算", "选取", "验收"],
-             "adapters": ["识别", "增量", "终态"], "pool": ["预热", "领取", "清理"]}[k]
+             "adapters": ["识别", "增量", "终态"], "pool": ["预热", "领取", "清理"],
+             "rerank": ["召回", "融合", "引用"],
+             "memory": ["提取", "核准", "写入"],
+             "routing": ["筛选", "比较", "决策"],
+             "receipts": ["查账", "验收", "处置"],
+             "retry": ["调用", "等待", "收尾"],
+             "checkpoint": ["领取", "续跑", "提交"]}[k]
     return '<div class="path">' + "".join(
         f'<span data-node="{i}"><i>{i+1}</i>{name}</span>' for i, name in enumerate(names)
     ) + '</div>'
@@ -122,6 +134,9 @@ groups = [
     ("10", "判断何时可以继续", "重放历史，校验工具，找到冷启动的关键路径", ("history", "registry", "boot")),
     ("11", "为模型准备上下文", "区分材料与指令，检查压缩后保留了什么", ("assembly", "compression")),
     ("12", "接入模型与执行环境", "对齐终止信号，检查沙箱的交接边界", ("adapters", "pool")),
+    ("13", "核实证据与记忆来源", "判断引用是否有效，确认偏好该不该保存", ("rerank", "memory")),
+    ("14", "选模型，查回执", "核对处理范围与预算，拦截过期结果", ("routing", "receipts")),
+    ("15", "从失败处继续", "计算重试上限，让接手的人从正确步骤继续", ("retry", "checkpoint")),
 ]
 catalog = "".join(
     f'<section class="course-group"><div class="titleline"><h2>{number}　{title}</h2>'

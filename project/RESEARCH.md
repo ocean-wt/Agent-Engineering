@@ -92,3 +92,16 @@
 | 20 | [tiktoken 0.12.0 的普通文本编码](https://github.com/openai/tiktoken/blob/97e49cbadd500b5cc9dbb51a486f0b42e6701bee/tiktoken/core.py#L63-L77) 适合对比字符预算和模型分词预算 | 用 cl100k_base 复算原文、最近优先和先保约束三份文字，不含聊天模板 |
 | 36 | [Ollama 0.6.5 的 GenerateResponse](https://github.com/ollama/ollama/blob/0f3f9e353df96d4cfc40ac19114c782a57fe30f5/api/types.go#L440-L461) 与 [ChatResponse](https://github.com/ollama/ollama/blob/0f3f9e353df96d4cfc40ac19114c782a57fe30f5/api/types.go#L190-L208) 有不同正文字段 | 模拟源与本地构造的 generate 字典对齐，未运行 Ollama 或调用云端模型 |
 | 52 | [OpenSandbox 同步池](https://github.com/opensandbox-group/OpenSandbox/blob/7dcae998717577737933d923568f128adea4dc2e/sdks/sandbox/python/src/opensandbox/sync/pool.py#L265-L316) 展示生命周期与空闲领取检查，[空池分支](https://github.com/opensandbox-group/OpenSandbox/blob/7dcae998717577737933d923568f128adea4dc2e/sdks/sandbox/python/src/opensandbox/sync/pool.py#L463-L486) 展示创建或报错的取舍 | 用独立字典模拟基线复制和一次性发放，未验证容器清理、快照恢复与实际冷暖延迟 |
+
+## Phase 5 第六批 · 从证据选择到故障恢复
+
+在 GitHub 核对 Qdrant Client、Mem0、LiteLLM、HTTPX 和 Temporal Python SDK 的固定提交。检索融合与 HTTP 客户端有独立的本地入口，适合与手写程序对照。涉及授权、网关和分布式调度的部分保留可控输入，并单独检验本地数据库的更新条件。
+
+| 章节 | 固定源码与选择依据 | 验证范围 |
+| --- | --- | --- |
+| 21 | [Qdrant Client 1.13.3 的排名融合](https://github.com/qdrant/qdrant-client/blob/eaee466fca445acff9b54e555b4fce3ef2a0f108/qdrant_client/hybrid/fusion.py#L4-L29) 可核对从零计数的位置、常数与分数累加 | 实际对照两个榜单的编号和分数，未运行向量数据库或生成模型 |
+| 22 | [Mem0 的消息转换](https://github.com/mem0ai/mem0/blob/ed5a1e9fc68fcd7671a70c33a540d24573755449/mem0/memory/main.py#L315-L334) 可定位角色、来源元数据与写入前的边界 | 本地验证确认快照、作用域和重复投递，未连接 Mem0 |
+| 37 | [LiteLLM 回退检查参数](https://github.com/BerriAI/litellm/blob/478ea068cb8f76638dd454ae6c33044add500e98/litellm/router.py#L171-L175) 区分访问、预算与限流检查 | 以假设报价和时限测试本地选择，未部署网关 |
+| 38 | [HTTPX 0.28.1 模拟传输](https://github.com/encode/httpx/blob/26d48e0634e6ee9cdc0533996db289ce4b430177/httpx/_transports/mock.py#L19-L27) 能保留请求构造与响应解析 | 实际调用 MockTransport，注入字符串页数和读取超时，无外部写入 |
+| 53 | [HTTPX 超时配置](https://github.com/encode/httpx/blob/26d48e0634e6ee9cdc0533996db289ce4b430177/httpx/_config.py#L111-L130) 明确不同阶段怎样继承默认值 | 实测四项配置，退避与 P95 使用教学样本 |
+| 54 | [Temporal Python SDK 心跳队列](https://github.com/temporalio/sdk-python/blob/3901cb708025296c5aed35ea28550501d3f08899/temporalio/worker/_activity.py#L242-L256) 展示只取最后一份进度的分支 | 两个 SQLite 连接按序接手，并另测关闭重开。未运行 Temporal 集群或多机竞争 |

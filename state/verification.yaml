@@ -1,21 +1,23 @@
-edition: "phase-5.5"
+edition: "phase-5.6"
 local:
   os: Windows
   python: "3.12.7"
-  tests: {command: "python -B -m unittest discover -s tests -v", passed: 181, browser_opt_in: 5, git_cli: 3, standard_library: 173}
-  browser: {engine: Edge, widths_px: [390, 1366], pages: 69, scenarios: 101, result: passed}
+  tests: {command: "python -B -m unittest discover -s tests -v", passed: 217, browser_opt_in: 5, git_cli: 3, standard_library: 209}
+  browser: {engine: Edge, widths_px: [390, 1366], pages: 81, scenarios: 119, result: passed}
   build: {markdown-it-py: "3.0.0", PyYAML: "6.0.3", Pygments: "2.19.2"}
   browser_lab: {runtime: "playwright-python 1.55.0", browser: "Edge 159.0.4402.78", fixture: "lesson.invalid", env: "PA_BROWSER_TESTS=1"}
   code_display: {background: "#1e1e1e", themes: [light, dark], copy_source_match: true}
   project: {path: report_demo.py, integration_tests: 5, rebuilt_from_chapters: true}
   review_check: "python -B scripts/check.py"
-  answer_programs_passed: [loop, recovery, sandbox, process, paths, records, planning, events, contexts, versions, backlog, concurrency, scheduler, leases, focus, http_api, contracts, transactions, team, handoff, access, layers, tokens, attention, history, registry, boot, vectors, stream, assembly, compression, adapters, pool]
-  debugging_verified: [loop_line_47, recovery_line_31, backlog_lines_20_24, scheduler_line_18, leases_line_32, focus_line_22, http_api_line_44, contracts_line_27, transactions_lines_22_39, team_line_26, handoff_line_24, access_line_19, layers_line_46, tokens_line_15, attention_line_27, history_line_30, registry_line_31, boot_line_27, vectors_lines_24_25, stream_line_13, assembly_line_29, compression_line_23, adapters_line_26, pool_lines_30_39]
+  answer_programs_passed: [loop, recovery, sandbox, process, paths, records, planning, events, contexts, versions, backlog, concurrency, scheduler, leases, focus, http_api, contracts, transactions, team, handoff, access, layers, tokens, attention, history, registry, boot, vectors, stream, assembly, compression, adapters, pool, rerank, memory, routing, receipts, retry, checkpoint]
+  debugging_verified: [loop_line_47, recovery_line_31, backlog_lines_20_24, scheduler_line_18, leases_line_32, focus_line_22, http_api_line_44, contracts_line_27, transactions_lines_22_39, team_line_26, handoff_line_24, access_line_19, layers_line_46, tokens_line_15, attention_line_27, history_line_30, registry_line_31, boot_line_27, vectors_lines_24_25, stream_line_13, assembly_line_29, compression_line_23, adapters_line_26, pool_lines_30_39, rerank_line_29, memory_line_20, routing_line_33, receipts_line_7, retry_line_25, checkpoint_line_34]
   schema_lab: {PyYAML: "6.0.3", jsonschema: "4.23.0", result: [true, true, true, false]}
   tokenizer_lab: {tokenizers: "0.21.4", comparisons: 6, model: "local four-entry BPE"}
   attention_lab: {torch: "2.6.0+cpu", dtype: float64, masks: [false, true], max_error_below: 1.0e-10}
   retrieval_lab: {faiss-cpu: "1.10.0", numpy: "1.26.4", index: IndexFlatIP, max_error_below: 1.0e-6}
   budget_lab: {tiktoken: "0.12.0", encoding: cl100k_base, chars: [23, 14, 17], tokens: [27, 16, 18]}
+  fusion_lab: {qdrant-client: "1.13.3", ranking_constant: 2, sorted_ids: [A1, A2, B1], max_error_below: 1.0e-9}
+  httpx_lab: {httpx: "0.28.1", transport: MockTransport, results: [invalid, unknown], timeout_seconds: {connect: 0.01, read: 0.04, write: 0.04, pool: 0.04}}
   experimental_comparisons:
     - "预算 3 与 2，分别为 done 与 limit"
     - "提交前后退出码 21 与 22，恢复后每个任务只有一份草稿"
@@ -43,10 +45,17 @@ local:
     - "17 字符预算下，仅保留近期内容时使用 14 字符，约束召回率为 0，固定约束时使用 17 字符，召回率为 1"
     - "本地样本映射后区分 stop、length 和缺少结束记录"
     - "模拟沙箱冷启动 230 毫秒、预热命中 30 毫秒，两次平均 130 毫秒"
-simulated: [model_policy, browser_scenarios, worker_timeline, lease_clock, desktop_mobile_focus, team_roles, sandbox_assignment, network_policy, container_layers, external_receipts, microvm_timeline, model_stream, ollama_frames, sandbox_pool]
-executed: [python_loop, sqlite_process_exit, concurrent_draft, subprocess_timeout, workspace_cleanup, file_lifetime, relative_paths, page_validation, dependency_graph, ordered_prefix, local_browser_contexts, git_branch_demo, deque_retry, asyncio_cancel, loopback_http, contract_check, yaml_jsonschema, sqlite_rollback_reopen, team_join, snapshot_validation, temporary_file_preview, tokenizers_bpe, torch_cpu_sdpa, json_history_replay, local_tool_registry, faiss_flat_ip, utf8_stream_replay, provenance_selection, tiktoken_budget, adapter_mapping, pool_cleanup_model]
-static_reading: [smolagents, LangGraph, docker-py, Temporal, OpenSandbox, microsoft-ai-agents-for-beginners, git_worktree_source, cpython, client-go, appium-python-client, autogen, python-jsonschema-keywords, mcp_python_sdk, firecracker, llama.cpp, ollama, faiss, tiktoken]
+    - "第 10 日取 1 条时无引用，取 2 条后 A2 重排到首位，返回 20 页。融合分与 Qdrant Client 一致"
+    - "未确认、已确认、重放确认三轮的记录数为 0、1、1。切换工作区后拒绝写入"
+    - "仅限本机且首选离线时，4 分可选备用，3 分无路径。剩余 89 毫秒时拒绝 90 毫秒的备用"
+    - "第 95 秒生成的回执在第 100 秒有效，第 101 秒过期。HTTPX 模拟传输区分脏数据和查询超时"
+    - "模拟查询在 60 毫秒时超时，75 毫秒时成功。20 个延迟样本的最近秩 P95 为 60 毫秒"
+    - "两个 SQLite 连接依次接手，旧代次及重复步骤均更新零行，合计 20 页。另测关闭重开并更换输入后得到 25 页"
+simulated: [model_policy, browser_scenarios, worker_timeline, lease_clock, desktop_mobile_focus, team_roles, sandbox_assignment, network_policy, container_layers, external_receipts, microvm_timeline, model_stream, ollama_frames, sandbox_pool, ranked_inputs, memory_approval, model_availability, external_lookup, retry_timing, worker_handoff_clock]
+executed: [python_loop, sqlite_process_exit, concurrent_draft, subprocess_timeout, workspace_cleanup, file_lifetime, relative_paths, page_validation, dependency_graph, ordered_prefix, local_browser_contexts, git_branch_demo, deque_retry, asyncio_cancel, loopback_http, contract_check, yaml_jsonschema, sqlite_rollback_reopen, team_join, snapshot_validation, temporary_file_preview, tokenizers_bpe, torch_cpu_sdpa, json_history_replay, local_tool_registry, faiss_flat_ip, utf8_stream_replay, provenance_selection, tiktoken_budget, adapter_mapping, pool_cleanup_model, qdrant_client_rrf, scoped_memory_decision, route_selection, httpx_mock_transport, httpx_timeout_config, sqlite_conditional_update]
+static_reading: [smolagents, LangGraph, docker-py, Temporal, OpenSandbox, microsoft-ai-agents-for-beginners, git_worktree_source, cpython, client-go, appium-python-client, autogen, python-jsonschema-keywords, mcp_python_sdk, firecracker, llama.cpp, ollama, faiss, tiktoken, qdrant_client, mem0, litellm, httpx, temporal_python_sdk]
 unverified:
+  - "未部署 Qdrant 服务、Mem0、LiteLLM 或 Temporal 集群，未验证真实授权、外部写入去重和多机并发交接"
   - "未调用真实模型推理端点，未验证真实沙箱池的快照恢复、租户隔离或启动延迟"
   - "未部署 Firecracker、Temporal 或 MCP 服务，未验证真实虚拟机性能和外部工作流恢复"
   - "未部署网络出口规则或真实只读挂载，未验证跨进程提交去重、真实模型协作或远程工具回执"

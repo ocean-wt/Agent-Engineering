@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>38｜外部服务集成，保存超时后，哪一张回执能证明草稿已保存？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 先看取件单上的号码</a><a href="#s1">🔵 原理篇 · 先定时间单位，再讨论过期</a><a href="#s2">🟡 实践篇 · 只让查询时钟走一秒</a><a href="#s3">🟠 进阶篇 · 把网络客户端接到本地假服务</a><a href="#s4">🔴 架构篇 · 让业务决定何时可以重新提交</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" >12　向量与检索</a><a href="stream.html" >13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" >20　压缩与预算</a><a href="adapters.html" >36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a><a href="rerank.html" >21　检索与重排</a><a href="memory.html" >22　记忆写入</a><a href="routing.html" >37　模型路由与降级</a><a href="receipts.html" aria-current=page>38　外部服务集成</a><a href="retry.html" >53　工具可靠性</a><a href="checkpoint.html" >54　长任务与状态存储</a></div></nav></aside>
+    <article><div class="eyebrow">实验 37　/　Service Receipts　 ·　 CH.38</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 先看取件单上的号码</a><a href="#s1">🔵 原理篇 · 先定时间单位，再讨论过期</a><a href="#s2">🟡 实践篇 · 只让查询时钟走一秒</a><a href="#s3">🟠 进阶篇 · 把网络客户端接到本地假服务</a><a href="#s4">🔴 架构篇 · 让业务决定何时可以重新提交</a><a href="#s5">自测、面试与交付</a></details><h1>38｜外部服务集成，保存超时后，哪一张回执能证明草稿已保存？</h1>
+<blockquote>
+<p>保存草稿的请求超时了。查账接口返回成功，正文写着“20”。为什么助手还不能在界面上打勾？</p>
+</blockquote>
+<p>先读 <a href="http_api.html">06 网络与 API</a>、<a href="contracts.html">07 数据契约</a> 和 <a href="history.html">18 长程状态</a>。这一次只写查询与验收路径，避免练习时重复创建草稿。 基础实验使用 Python 3.10+ 标准库和虚构数据。</p>
+<h2 id="s0">🟢 基础篇 · 先看取件单上的号码</h2>
+<p>快递柜提示请求超时，包裹可能已经放进去。你会先查那一单的状态。隔壁柜子的成功短信、昨天的截图、只有半张的回执，都无法证明当前这份包裹放好了。实际服务还会有复制延迟，查到“没有”时，原写入也可能还在路上。</p>
+<p>外部服务集成要把对方的格式翻译成本系统能依赖的事实。对账（Reconciliation）按原任务标识查证结果。清洗在这里指核对身份、状态、类型和有效期，然后只交出必要字段。字符串 &quot;20&quot; 和整数 20 看起来相同，契约却只接受整数。擅自转换可能掩盖上游版本变化。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>结果</th>
+<th>能说明什么</th>
+<th>下一步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>saved</td>
+<td>这条合格回执记录了页数</td>
+<td>将页数交给业务核对</td>
+</tr>
+<tr>
+<td>absent</td>
+<td>该时刻查询未见记录</td>
+<td>核查查询一致性与原请求状态</td>
+</tr>
+<tr>
+<td>stale</td>
+<td>回执太旧</td>
+<td>重新读取权威来源</td>
+</tr>
+<tr>
+<td>invalid</td>
+<td>身份、格式或状态矛盾</td>
+<td>隔离样本，核对协议</td>
+</tr>
+<tr>
+<td>unknown</td>
+<td>查询本身超时</td>
+<td>保持待确认，稍后再查</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s1">🔵 原理篇 · 先定时间单位，再讨论过期</h2>
+<p>假设本机与服务端共用一个按秒计的时钟，允许回执年龄在 0 到 5 秒之间，含两端。年龄等于当前秒数减去回执生成秒数。第 95 秒生成，100 秒读取，年龄为 5。再过一秒，年龄为 6，同一张回执就失去证明力。来自未来的时间也要拦下。</p>
+<pre data-label="文本"><code class="language-text">保存超时 → 用原任务号只读查询 → 查询超时 → unknown
+                         └→ 得到响应 → 任务号与时间 → 状态和字段 → 标准结果
+</code></pre>
+<p>有三种操作容易混淆。查询只读取结果。重试是再次请求同一操作，需要确认允许重放并复用原操作标识。补偿是对已经生效的操作发起新的业务动作，例如按审批撤销多余预订。补偿也会失败，需要自己的回执。一次超时不足以决定执行后两者。</p>
+<p>反例是把每个查询失败都翻译成 absent。原请求落库后，查询网络又断了。如果上层看到 absent 就新建第二份，最终会留下两个草稿。</p>
+<section id="lab" data-lab="receipts"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>查账</span><span data-node="1"><i>2</i>验收</span><span data-node="2"><i>3</i>处置</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 只让查询时钟走一秒</h2>
+<p>在含 README.md 的仓库根目录打开终端，逐行运行下面两条命令。如果看到 <code>&gt;&gt;&gt;</code>，先输入 <code>exit()</code> 离开 Python 交互环境。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/receipts.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_receipts.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>第一条命令的输出如下。第二条应运行 6 项测试，以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">(&#x27;saved&#x27;, 20)
+(&#x27;stale&#x27;, None)
+</code></pre>
+<p>两次读取的任务、状态、生成时刻和页数完全相同。第二行把数值替换为 None，避免后续步骤误用旧值。本例每次只查询一次。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>以下片段来自同一个<a href="#code">实验文件</a>。按原始行号对照阅读，运行时保留缩进并使用完整文件。</p>
+<h4>第 1–8 行 · 核对查询对象和时间</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="2"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span> <span class="tok-ow">or</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">task</span><span class="tok-p">:</span>
+</span></span><span data-line="3"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="4"><span>    <span class="tok-n">stamp</span> <span class="tok-o">=</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;at&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">stamp</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">stamp</span> <span class="tok-o">&gt;</span> <span class="tok-n">now</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">if</span> <span class="tok-n">now</span> <span class="tok-o">-</span> <span class="tok-n">stamp</span> <span class="tok-o">&gt;</span> <span class="tok-mi">5</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;stale&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1–3 行</strong>　先检查字典，再用 get 取任务号。调用者提供已核实的非空任务号。不同任务不能共用回执。</li>
+<li><strong>4–6 行</strong>　at 是生成秒数，缺字段、类型不符或时间超前都返回 invalid。</li>
+<li><strong>7–8 行</strong>　超过 5 秒先拒绝，不继续消费旧数据。</li>
+</ul>
+<h4>第 9–18 行 · 分别解释存在和缺失</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="9"><span>    <span class="tok-k">if</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;state&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;absent&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">if</span> <span class="tok-s2">&quot;pages&quot;</span> <span class="tok-ow">in</span> <span class="tok-n">raw</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;absent&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">if</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;state&quot;</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="15"><span>    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">pages</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span>
+</span></span></code></pre>
+<ul>
+<li><strong>9–12 行</strong>　明确的 absent 不能同时携带页数，即使 pages 的值为空也算契约冲突。</li>
+<li><strong>13–14 行</strong>　其他未知状态不默认为成功。</li>
+<li><strong>15–17 行</strong>　用严格类型检查排除布尔值。Python 中 True 在某些整数运算里会被当成 1。</li>
+<li><strong>18 行</strong>　只返回规范状态和正整数，附带备注不会传下去。</li>
+</ul>
+<h4>第 21–26 行 · 让超时保留不确定性</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="21"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">reconcile</span><span class="tok-p">(</span><span class="tok-n">lookup</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-n">lookup</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">except</span> <span class="tok-ne">TimeoutError</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">return</span> <span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>21–23 行</strong>　lookup 是外部传入的查询函数。在实验中可以换成故意超时的函数。</li>
+<li><strong>24–25 行</strong>　只处理约定的 TimeoutError，其他异常往上传，避免把程序错误误报为超时。</li>
+<li><strong>26 行</strong>　查询返回后再让 verify 核验，本例用调用者提供的固定观察时刻。</li>
+</ul>
+<h4>第 29–34 行 · 搭一个不会真的保存的服务</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="29"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">read</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-s2">&quot;at&quot;</span><span class="tok-p">:</span> <span class="tok-mi">95</span><span class="tok-p">,</span> <span class="tok-s2">&quot;state&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">:</span> <span class="tok-mi">20</span><span class="tok-p">}</span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span>    <span class="tok-k">for</span> <span class="tok-n">clock</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">100</span><span class="tok-p">,</span> <span class="tok-mi">101</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">reconcile</span><span class="tok-p">(</span><span class="tok-n">read</span><span class="tok-p">,</span> <span class="tok-s2">&quot;draft7&quot;</span><span class="tok-p">,</span> <span class="tok-n">clock</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>29–31 行</strong>　read 在本机生成固定响应。没有发送网络请求。</li>
+<li><strong>33–34 行</strong>　clock 依次传入 100 和 101，打印的结果可以和手算年龄对照。</li>
+</ul>
+<h3 id="project">项目练习 · 只改页数字段的类型</h3>
+<p>在仓库根目录保存为 <code>try_receipts.py</code>，在终端运行 <code>python -B try_receipts.py</code>。先在纸上写出预测，再看断言是否通过。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.receipts</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">verify</span>
+
+<span class="tok-k">for</span> <span class="tok-n">pages</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">20</span><span class="tok-p">,</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">):</span>
+    <span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-n">state</span><span class="tok-o">=</span><span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">pages</span><span class="tok-p">,</span> <span class="tok-n">at</span><span class="tok-o">=</span><span class="tok-mi">98</span><span class="tok-p">)</span>
+    <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-nb">repr</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">),</span> <span class="tok-n">result</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-n">result</span> <span class="tok-o">==</span> <span class="tok-p">((</span><span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-mi">20</span><span class="tok-p">)</span> <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-nb">int</span> <span class="tok-k">else</span> <span class="tok-p">(</span><span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</code></pre>
+<p>repr 会为字符串显示引号。三轮只有整数被接受。把 at 改为 94，会在检查页数之前得到 stale。先恢复 at 再查类型问题，避免把两个故障混在一起。</p>
+<h2 id="s3">🟠 进阶篇 · 把网络客户端接到本地假服务</h2>
+<p>看 <a href="https://github.com/encode/httpx/blob/26d48e0634e6ee9cdc0533996db289ce4b430177/httpx/_transports/mock.py#L19-L27">HTTPX 0.28.1 的 MockTransport</a>。同步入口先读请求，再交给自定义处理函数，最后核对响应对象类型。这样可以保留 HTTP 客户端的请求构造和 JSON 解析，同时绕开网络。若把异步处理函数误传给同步客户端，会走第 25–26 行的类型错误分支。</p>
+<p>在终端运行 <code>python -B -m pdb labs/receipts.py</code>。看到 <code>(Pdb)</code> 后，依次输入 <code>b 7</code>、<code>c</code>、<code>p (task, now - stamp)</code>，分别设置断点、继续执行和查看现场。第一次停下应看到 <code>('draft7', 5)</code>。 再输入 <code>c</code>、<code>p now - stamp</code>，应看到 6。线上排查先核对任务号和时间单位，再查状态码、正文类型与数据源版本。 输入 <code>q</code> 退出调试。</p>
+<p>选做实验。使用装有 <code>httpx==0.28.1</code> 的环境，把下段保存为 <code>mock_read.py</code>，执行 <code>python -B mock_read.py</code>。处理函数直接返回本地样本，第二条路径主动抛出读取超时。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">httpx</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.receipts</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">reconcile</span>
+
+<span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">handler</span><span class="tok-p">(</span><span class="tok-n">request</span><span class="tok-p">):</span>
+    <span class="tok-k">if</span> <span class="tok-n">request</span><span class="tok-o">.</span><span class="tok-n">url</span><span class="tok-o">.</span><span class="tok-n">path</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;/slow&quot;</span><span class="tok-p">:</span>
+        <span class="tok-k">raise</span> <span class="tok-n">httpx</span><span class="tok-o">.</span><span class="tok-n">ReadTimeout</span><span class="tok-p">(</span><span class="tok-s2">&quot;fixture&quot;</span><span class="tok-p">,</span> <span class="tok-n">request</span><span class="tok-o">=</span><span class="tok-n">request</span><span class="tok-p">)</span>
+    <span class="tok-n">body</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-n">at</span><span class="tok-o">=</span><span class="tok-mi">99</span><span class="tok-p">,</span> <span class="tok-n">state</span><span class="tok-o">=</span><span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-s2">&quot;20&quot;</span><span class="tok-p">)</span>
+    <span class="tok-k">return</span> <span class="tok-n">httpx</span><span class="tok-o">.</span><span class="tok-n">Response</span><span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-n">json</span><span class="tok-o">=</span><span class="tok-n">body</span><span class="tok-p">)</span>
+
+<span class="tok-k">with</span> <span class="tok-n">httpx</span><span class="tok-o">.</span><span class="tok-n">Client</span><span class="tok-p">(</span><span class="tok-n">transport</span><span class="tok-o">=</span><span class="tok-n">httpx</span><span class="tok-o">.</span><span class="tok-n">MockTransport</span><span class="tok-p">(</span><span class="tok-n">handler</span><span class="tok-p">),</span> <span class="tok-n">trust_env</span><span class="tok-o">=</span><span class="tok-kc">False</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">client</span><span class="tok-p">:</span>
+    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">read</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">):</span>
+        <span class="tok-k">try</span><span class="tok-p">:</span>
+            <span class="tok-k">return</span> <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;https://lesson.invalid/&quot;</span> <span class="tok-o">+</span> <span class="tok-n">task</span><span class="tok-p">)</span><span class="tok-o">.</span><span class="tok-n">raise_for_status</span><span class="tok-p">()</span><span class="tok-o">.</span><span class="tok-n">json</span><span class="tok-p">()</span>
+        <span class="tok-k">except</span> <span class="tok-n">httpx</span><span class="tok-o">.</span><span class="tok-n">TimeoutException</span> <span class="tok-k">as</span> <span class="tok-n">exc</span><span class="tok-p">:</span>
+            <span class="tok-k">raise</span> <span class="tok-ne">TimeoutError</span> <span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">exc</span>
+
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">reconcile</span><span class="tok-p">(</span><span class="tok-n">read</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">))</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">reconcile</span><span class="tok-p">(</span><span class="tok-n">read</span><span class="tok-p">,</span> <span class="tok-s2">&quot;slow&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">))</span>
+</code></pre>
+<p>先看到 <code>('invalid', None)</code>，再看到 <code>('unknown', None)</code>。HTTP 200 可以携带不合格正文。客户端的超时异常经过显式转换才会被 reconcile 捕获。实际接入还要分别处理 HTTP 错误、无效 JSON 和网络中断。</p>
+<h2 id="s4">🔴 架构篇 · 让业务决定何时可以重新提交</h2>
+<p>接入层负责调用、解析、检查新鲜度和规范化。运行时保留原操作号与状态，业务层决定是否允许重试或补偿。生产中要绑定用户、租户、请求版本及内容摘要，并在收到回复后取可信当前时间。若只用请求发出时刻计算，慢查询会让旧回执看似新鲜。</p>
+<p>假设每秒有 200 次保存，其中 2% 需要查账，每次最多查 3 次。按稳定流量估算，平均每秒最多新增 200 × 0.02 × 3 = 12 次查询。断网恢复时会集中到来，应分批安排并限制并发。</p>
+<p>接入新版本先对同一批脱敏回执做双份解析，比较错误分布和错误放行次数。若新版接纳了矛盾回执，暂停自动确认并回到旧解析器。保留待查记录，不清空任务重新保存。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　查询超时和查无记录差在哪里？</li>
+<li><strong>L2</strong>　回执时间是 95，观察时刻分别为 94、100、101，会怎样？</li>
+<li><strong>L3</strong>　如何验证清洗不会泄漏附加字段？</li>
+<li><strong>L4</strong>　为什么模拟的读取超时没有被捕获？</li>
+<li><strong>L5</strong>　何时才考虑补偿？</li>
+</ul>
+<p><a href="receipts-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="2"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span> <span class="tok-ow">or</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">task</span><span class="tok-p">:</span>
+</span></span><span data-line="3"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="4"><span>    <span class="tok-n">stamp</span> <span class="tok-o">=</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;at&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">stamp</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">stamp</span> <span class="tok-o">&gt;</span> <span class="tok-n">now</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">if</span> <span class="tok-n">now</span> <span class="tok-o">-</span> <span class="tok-n">stamp</span> <span class="tok-o">&gt;</span> <span class="tok-mi">5</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;stale&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">if</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;state&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;absent&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-k">if</span> <span class="tok-s2">&quot;pages&quot;</span> <span class="tok-ow">in</span> <span class="tok-n">raw</span><span class="tok-p">:</span>
+</span></span><span data-line="11"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;absent&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">if</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;state&quot;</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="15"><span>    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">raw</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">pages</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span>
+</span></span><span data-line="19"><span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">reconcile</span><span class="tok-p">(</span><span class="tok-n">lookup</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>        <span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-n">lookup</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">except</span> <span class="tok-ne">TimeoutError</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">return</span> <span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">now</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>
+</span></span><span data-line="29"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">read</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">return</span> <span class="tok-p">{</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-s2">&quot;at&quot;</span><span class="tok-p">:</span> <span class="tok-mi">95</span><span class="tok-p">,</span> <span class="tok-s2">&quot;state&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">:</span> <span class="tok-mi">20</span><span class="tok-p">}</span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span>    <span class="tok-k">for</span> <span class="tok-n">clock</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">100</span><span class="tok-p">,</span> <span class="tok-mi">101</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">reconcile</span><span class="tok-p">(</span><span class="tok-n">read</span><span class="tok-p">,</span> <span class="tok-s2">&quot;draft7&quot;</span><span class="tok-p">,</span> <span class="tok-n">clock</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.receipts</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">verify</span><span class="tok-p">,</span> <span class="tok-n">reconcile</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">LessonTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_clean</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-n">at</span><span class="tok-o">=</span><span class="tok-mi">95</span><span class="tok-p">,</span> <span class="tok-n">state</span><span class="tok-o">=</span><span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">,</span> <span class="tok-n">note</span><span class="tok-o">=</span><span class="tok-s2">&quot;ignored&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-mi">20</span><span class="tok-p">))</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">101</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;stale&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_type</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">for</span> <span class="tok-n">p</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>            <span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-n">at</span><span class="tok-o">=</span><span class="tok-mi">100</span><span class="tok-p">,</span> <span class="tok-n">state</span><span class="tok-o">=</span><span class="tok-s2">&quot;saved&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">p</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_wrong</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">for</span> <span class="tok-n">raw</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-p">{},</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;b&quot;</span><span class="tok-p">,</span> <span class="tok-n">at</span><span class="tok-o">=</span><span class="tok-mi">100</span><span class="tok-p">,</span> <span class="tok-n">state</span><span class="tok-o">=</span><span class="tok-s2">&quot;absent&quot;</span><span class="tok-p">)):</span>
+</span></span><span data-line="18"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>
+</span></span><span data-line="20"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_future</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-n">at</span><span class="tok-o">=</span><span class="tok-mi">101</span><span class="tok-p">),</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>
+</span></span><span data-line="23"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_absent</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-n">at</span><span class="tok-o">=</span><span class="tok-mi">100</span><span class="tok-p">,</span> <span class="tok-n">state</span><span class="tok-o">=</span><span class="tok-s2">&quot;absent&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;absent&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="26"><span>        <span class="tok-n">raw</span><span class="tok-p">[</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-mi">20</span>
+</span></span><span data-line="27"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">verify</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;invalid&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="28"><span>
+</span></span><span data-line="29"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_timeout</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="30"><span>        <span class="tok-n">calls</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">slow</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">):</span>
+</span></span><span data-line="32"><span>            <span class="tok-n">calls</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">raise</span> <span class="tok-ne">TimeoutError</span>
+</span></span><span data-line="34"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">reconcile</span><span class="tok-p">(</span><span class="tok-n">slow</span><span class="tok-p">,</span> <span class="tok-s2">&quot;d&quot;</span><span class="tok-p">,</span> <span class="tok-mi">100</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;unknown&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="35"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">calls</span><span class="tok-p">,</span> <span class="tok-p">[</span><span class="tok-s2">&quot;d&quot;</span><span class="tok-p">])</span>
+</span></span></code></pre>
+</details><a class="primary" href="retry.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

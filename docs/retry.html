@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>53｜工具可靠性，一次查询允许等多久，什么时候应停止重试？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 用一张车票理解两个时钟</a><a href="#s1">🔵 原理篇 · 从剩余预算倒推这次最多等多久</a><a href="#s2">🟡 实践篇 · 沿着累计时间读一次失败</a><a href="#s3">🟠 进阶篇 · 分清客户端超时和整项任务的时限</a><a href="#s4">🔴 架构篇 · 控制故障时额外产生的流量</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" >12　向量与检索</a><a href="stream.html" >13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" >20　压缩与预算</a><a href="adapters.html" >36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a><a href="rerank.html" >21　检索与重排</a><a href="memory.html" >22　记忆写入</a><a href="routing.html" >37　模型路由与降级</a><a href="receipts.html" >38　外部服务集成</a><a href="retry.html" aria-current=page>53　工具可靠性</a><a href="checkpoint.html" >54　长任务与状态存储</a></div></nav></aside>
+    <article><div class="eyebrow">实验 38　/　Retry Budget　 ·　 CH.53</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 用一张车票理解两个时钟</a><a href="#s1">🔵 原理篇 · 从剩余预算倒推这次最多等多久</a><a href="#s2">🟡 实践篇 · 沿着累计时间读一次失败</a><a href="#s3">🟠 进阶篇 · 分清客户端超时和整项任务的时限</a><a href="#s4">🔴 架构篇 · 控制故障时额外产生的流量</a><a href="#s5">自测、面试与交付</a></details><h1>53｜工具可靠性，一次查询允许等多久，什么时候应停止重试？</h1>
+<blockquote>
+<p>服务在第二次尝试时只要 25 毫秒就能返回，用户明明给了 60 毫秒，为什么还会超时？</p>
+</blockquote>
+<p>先看 <a href="http_api.html">06 网络与 API</a> 与 <a href="receipts.html">38 外部服务集成</a>。这一次只讨论允许重试的只读查询，所有时间都用模拟毫秒。 基础实验使用 Python 3.10+ 标准库和虚构数据。</p>
+<h2 id="s0">🟢 基础篇 · 用一张车票理解两个时钟</h2>
+<p>离发车还有一分钟。第一个窗口排队太久，改去另一个窗口，路上还要走十秒。第二个窗口办理很快，也不一定能赶上车。这里有两个时钟，一个管单次等待上限，一个管用户从头到尾可以等多久。真实请求还可能在本机放弃后继续在远端运行，这一点和离开队伍不同。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>本例的含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>超时（Timeout）</td>
+<td>一次尝试最多等 40 毫秒</td>
+</tr>
+<tr>
+<td>截止时间（Deadline）</td>
+<td>从任务开始算起，所有尝试和间隔共用预算</td>
+</tr>
+<tr>
+<td>退避（Backoff）</td>
+<td>重试前主动等一段时间，让服务有恢复机会</td>
+</tr>
+<tr>
+<td>限流（Rate limiting）</td>
+<td>服务拒绝过密请求，本例用 429 表示</td>
+</tr>
+<tr>
+<td>尾部延迟</td>
+<td>最慢一批请求经历的等待，用分位数观察</td>
+</tr>
+</tbody>
+</table></div>
+<p>把响应分成几类。200 表示本例查询成功，400 表示参数问题，原样重发无益。503 表示服务暂不可用，允许有限重试。429 时本例按约定等 30 毫秒，线上要处理服务返回的 Retry-After 和共享配额。</p>
+<h2 id="s1">🔵 原理篇 · 从剩余预算倒推这次最多等多久</h2>
+<p>令总预算为 B，已消耗为 E，本次等待上限取 min(40, B − E)。给定服务完成所需时间 D，计入的耗时是 min(D, 上限)。若 D 大于上限，客户端只能看见超时。第 n 次尝试遇到超时或 503 后，下一次前等待 10 × 2 的 n−1 次方毫秒，即先等 10，再等 20。</p>
+<pre data-label="文本"><code class="language-text">取一次只读查询 → 按剩余预算等待 → 成功或永久错误 → 返回
+                       └→ 暂时失败 → 次数已满或等完没时间 → 停止
+                                          └→ 仍有时间 → 等待后再试
+</code></pre>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>事件</th>
+<th>预算 60 毫秒</th>
+<th>预算 75 毫秒</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一次需要 55</td>
+<td>只等 40，超时</td>
+<td>只等 40，超时</td>
+</tr>
+<tr>
+<td>退避 10</td>
+<td>累计 50，剩 10</td>
+<td>累计 50，剩 25</td>
+</tr>
+<tr>
+<td>第二次需要 25</td>
+<td>只能等 10</td>
+<td>刚好等完</td>
+</tr>
+<tr>
+<td>结论</td>
+<td>累计 60，停止</td>
+<td>累计 75，成功</td>
+</tr>
+</tbody>
+</table></div>
+<p>统计时先把一次任务的所有尝试和等待合成一个数。最近秩法计算第 95 百分位数（P95）时，升序排列 N 个样本，从 1 开始取第 ⌈0.95 × N⌉ 项，符号表示向上取整。18 个 10、一个 60、一个 70 共 20 个样本，平均 15.5 毫秒，第 19 项是 60 毫秒。平均值掩盖了慢请求。</p>
+<section id="lab" data-lab="retry"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>调用</span><span data-node="1"><i>2</i>等待</span><span data-node="2"><i>3</i>收尾</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 沿着累计时间读一次失败</h2>
+<p>在含 README.md 的仓库根目录打开终端，逐行运行下面两条命令。如果看到 <code>&gt;&gt;&gt;</code>，先输入 <code>exit()</code> 离开 Python 交互环境。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/retry.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_retry.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>第一条命令的输出如下。第二条应运行 6 项测试，以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">(&#x27;deadline&#x27;, 60, [(1, &#x27;timeout&#x27;, 40), (2, &#x27;timeout&#x27;, 60)])
+(&#x27;ok&#x27;, 75, [(1, &#x27;timeout&#x27;, 40), (2, 200, 75)])
+60
+</code></pre>
+<p>前两行是终止原因、总耗时和各次尝试的轨迹。每个三元组最后一项是从开始到现在经过的毫秒数。最后一行来自另一组 20 个独立样本。脚本只做计算，不会真的睡眠。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>以下片段来自同一个<a href="#code">实验文件</a>。按原始行号对照阅读，运行时保留缩进并使用完整文件。</p>
+<h4>第 1–12 行 · 限制尝试次数</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">math</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">ceil</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">query</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">budget</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">budget</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;budget&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">elapsed</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">for</span> <span class="tok-n">attempt</span> <span class="tok-ow">in</span> <span class="tok-nb">range</span><span class="tok-p">(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">duration</span> <span class="tok-o">=</span> <span class="tok-nb">next</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">duration</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">duration</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;duration&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　ceil 用于分位数向上取整。</li>
+<li><strong>4–8 行</strong>　events 是按次提供假响应的迭代器。先拒绝非正整数预算，累计时间和轨迹从空开始。</li>
+<li><strong>9–10 行</strong>　range 的终点不包含在内，所以最多三次尝试，含首次。next 每轮只读一组结果。</li>
+<li><strong>11–12 行</strong>　拒绝负耗时。若脚本耗尽仍需继续，会抛 StopIteration，说明测试样本少了。</li>
+</ul>
+<h4>第 13–19 行 · 区分服务结果和用户看见的结果</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="13"><span>        <span class="tok-n">cap</span> <span class="tok-o">=</span> <span class="tok-nb">min</span><span class="tok-p">(</span><span class="tok-mi">40</span><span class="tok-p">,</span> <span class="tok-n">budget</span> <span class="tok-o">-</span> <span class="tok-n">elapsed</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">elapsed</span> <span class="tok-o">+=</span> <span class="tok-nb">min</span><span class="tok-p">(</span><span class="tok-n">duration</span><span class="tok-p">,</span> <span class="tok-n">cap</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">if</span> <span class="tok-n">duration</span> <span class="tok-o">&gt;</span> <span class="tok-n">cap</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>            <span class="tok-n">status</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;timeout&quot;</span>
+</span></span><span data-line="17"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-n">attempt</span><span class="tok-p">,</span> <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">))</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-o">==</span> <span class="tok-mi">200</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;ok&quot;</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span></code></pre>
+<ul>
+<li><strong>13–14 行</strong>　用剩余预算限制单次等待，累加实际等到的时间。</li>
+<li><strong>15–16 行</strong>　如果服务太慢，即使样本预设为 200 也只能记为 timeout。</li>
+<li><strong>17–19 行</strong>　先记轨迹再判断成功，便于复盘最后一次尝试。</li>
+</ul>
+<h4>第 20–27 行 · 检查还有没有下一次</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="20"><span>        <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;timeout&quot;</span><span class="tok-p">,</span> <span class="tok-mi">429</span><span class="tok-p">,</span> <span class="tok-mi">503</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">if</span> <span class="tok-n">attempt</span> <span class="tok-o">==</span> <span class="tok-mi">3</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">wait</span> <span class="tok-o">=</span> <span class="tok-mi">30</span> <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-o">==</span> <span class="tok-mi">429</span> <span class="tok-k">else</span> <span class="tok-mi">10</span> <span class="tok-o">*</span> <span class="tok-mi">2</span> <span class="tok-o">**</span> <span class="tok-p">(</span><span class="tok-n">attempt</span> <span class="tok-o">-</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">if</span> <span class="tok-n">elapsed</span> <span class="tok-o">+</span> <span class="tok-n">wait</span> <span class="tok-o">&gt;=</span> <span class="tok-n">budget</span><span class="tok-p">:</span>
+</span></span><span data-line="26"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;deadline&quot;</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">elapsed</span> <span class="tok-o">+=</span> <span class="tok-n">wait</span>
+</span></span></code></pre>
+<ul>
+<li><strong>20–21 行</strong>　不在允许重试清单里的状态直接停止。</li>
+<li><strong>22–23 行</strong>　第三次仍失败，返回 limit，不再多等一次。</li>
+<li><strong>24 行</strong>　条件表达式给 429 单独等待时间，其他可重试故障使用指数退避。</li>
+<li><strong>25–27 行</strong>　等完恰好没有时间就提前结束。只有能继续时才把等待算进耗时。</li>
+</ul>
+<h4>第 30–33 行 · 从样本取出分位数</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="30"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">p95</span><span class="tok-p">(</span><span class="tok-n">samples</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">samples</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;empty&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>    <span class="tok-k">return</span> <span class="tok-nb">sorted</span><span class="tok-p">(</span><span class="tok-n">samples</span><span class="tok-p">)[</span><span class="tok-n">ceil</span><span class="tok-p">(</span><span class="tok-mf">0.95</span> <span class="tok-o">*</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">samples</span><span class="tok-p">))</span> <span class="tok-o">-</span> <span class="tok-mi">1</span><span class="tok-p">]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>30–32 行</strong>　空样本没有可解释的分位数，主动报错。</li>
+<li><strong>33 行</strong>　先排序，再把从 1 开始的秩减一换成列表下标。</li>
+</ul>
+<h4>第 36–39 行 · 回放两次任务与一组延迟</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="36"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>    <span class="tok-k">for</span> <span class="tok-n">ms</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-mi">75</span><span class="tok-p">):</span>
+</span></span><span data-line="38"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">55</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">25</span><span class="tok-p">)]),</span> <span class="tok-n">ms</span><span class="tok-p">))</span>
+</span></span><span data-line="39"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">p95</span><span class="tok-p">([</span><span class="tok-mi">10</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-mi">18</span> <span class="tok-o">+</span> <span class="tok-p">[</span><span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-mi">70</span><span class="tok-p">]))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>36–38 行</strong>　每轮重新创建迭代器，保证两组输入相同。</li>
+<li><strong>39 行</strong>　列表乘法重复放入 18 个整数，再接上两个慢样本。</li>
+</ul>
+<h3 id="project">项目练习 · 让限流等待刚好吃完预算</h3>
+<p>在仓库根目录保存为 <code>try_retry.py</code>，在终端运行 <code>python -B try_retry.py</code>。先在纸上写出预测，再看断言是否通过。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.retry</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">query</span>
+
+<span class="tok-k">for</span> <span class="tok-n">budget</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">35</span><span class="tok-p">,</span> <span class="tok-mi">36</span><span class="tok-p">):</span>
+    <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">429</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)]),</span> <span class="tok-n">budget</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">[</span><span class="tok-mi">2</span><span class="tok-p">])</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-mi">1</span> <span class="tok-k">if</span> <span class="tok-n">budget</span> <span class="tok-o">==</span> <span class="tok-mi">35</span> <span class="tok-k">else</span> <span class="tok-mi">2</span><span class="tok-p">)</span>
+</code></pre>
+<p>预算 35 时只经过 5 毫秒就返回 deadline，继续等 30 毫秒已经没有机会再发。预算 36 时第二次恰好成功。试着把 429 换成 400，观察 stop 为什么只需一次尝试。</p>
+<h2 id="s3">🟠 进阶篇 · 分清客户端超时和整项任务的时限</h2>
+<p>看 <a href="https://github.com/encode/httpx/blob/26d48e0634e6ee9cdc0533996db289ce4b430177/httpx/_config.py#L111-L130">HTTPX 0.28.1 的超时配置</a>。第 111–120 行处理四项显式配置，第 122–130 行检查默认值，为未指定的阶段补齐。连接、读取、写入、等待连接池各有上限。持续收到小块数据时，单次读取等待没有超时，整段流仍可能超过用户期限。调用方要另外管理总时限。</p>
+<p>在终端运行 <code>python -B -m pdb labs/retry.py</code>。看到 <code>(Pdb)</code> 后，依次输入 <code>b 25</code>、<code>c</code>、<code>p (attempt, elapsed, wait, budget)</code>，分别设置断点、继续执行和查看现场。第一次停下应看到 <code>(1, 40, 10, 60)</code>。 再输入 <code>c</code>、<code>p (elapsed, wait)</code>，应看到 (60, 20)。第二次已经用完时间，20 毫秒只是一项计划，不能再计入实际耗时。 输入 <code>q</code> 退出调试。</p>
+<p>选做对照。装有 <code>httpx==0.28.1</code> 时，将下段保存为 <code>limits.py</code>，运行 <code>python -B limits.py</code>。这个接口使用秒。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">httpx</span>
+
+<span class="tok-n">limits</span> <span class="tok-o">=</span> <span class="tok-n">httpx</span><span class="tok-o">.</span><span class="tok-n">Timeout</span><span class="tok-p">(</span><span class="tok-mf">0.04</span><span class="tok-p">,</span> <span class="tok-n">connect</span><span class="tok-o">=</span><span class="tok-mf">0.01</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">limits</span><span class="tok-o">.</span><span class="tok-n">as_dict</span><span class="tok-p">())</span>
+<span class="tok-k">assert</span> <span class="tok-n">limits</span><span class="tok-o">.</span><span class="tok-n">read</span> <span class="tok-o">==</span> <span class="tok-n">limits</span><span class="tok-o">.</span><span class="tok-n">write</span> <span class="tok-o">==</span> <span class="tok-n">limits</span><span class="tok-o">.</span><span class="tok-n">pool</span> <span class="tok-o">==</span> <span class="tok-mf">0.04</span>
+<span class="tok-k">assert</span> <span class="tok-n">limits</span><span class="tok-o">.</span><span class="tok-n">connect</span> <span class="tok-o">==</span> <span class="tok-mf">0.01</span>
+</code></pre>
+<p>输出中 connect 为 0.01，另外三项为 0.04，分别相当于 10 和 40 毫秒。这里只核对配置，没有测量真实网络。</p>
+<h2 id="s4">🔴 架构篇 · 控制故障时额外产生的流量</h2>
+<p>若每秒收到 100 个任务，客户端、网关、工具各自最多尝试三次，持续失败时每个任务最多触发 3 × 3 × 3 = 27 次底层调用。稳态最坏需求达到每秒 2700 次，实际峰值还受等待和并发影响。选一个层级统一掌管重试，传递剩余时限，限制并发并为退避加入随机抖动，避免所有客户端同步重发。</p>
+<p>观测同时记录任务总量、尝试总量、最终失败率和端到端 P95。失败率用最终失败任务数除以全部结束任务数，超时也要计入。另报成功请求时延，避免迅速失败把整体分位数“改善”。改策略时回放固定故障样本，若流量放大或尾部恶化，降低尝试上限并恢复旧策略。</p>
+<p>写入工具另有风险。保存超时不代表写入失败，回到第 38 章按原操作号核实。没有可靠幂等保证时，禁止直接复用这个只读循环。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　单次超时和总时限分别限制什么？</li>
+<li><strong>L2</strong>　总预算 74 毫秒时，第二次最多还能等多久？</li>
+<li><strong>L3</strong>　如何证明最多只尝试三次？</li>
+<li><strong>L4</strong>　为什么 35 毫秒预算却在第 5 毫秒结束？</li>
+<li><strong>L5</strong>　怎样发现多层重试相乘？</li>
+</ul>
+<p><a href="retry-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">math</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">ceil</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">query</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">budget</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">budget</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">budget</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;budget&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">elapsed</span> <span class="tok-o">=</span> <span class="tok-mi">0</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">for</span> <span class="tok-n">attempt</span> <span class="tok-ow">in</span> <span class="tok-nb">range</span><span class="tok-p">(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">4</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">duration</span> <span class="tok-o">=</span> <span class="tok-nb">next</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">duration</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">duration</span> <span class="tok-o">&lt;</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;duration&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">cap</span> <span class="tok-o">=</span> <span class="tok-nb">min</span><span class="tok-p">(</span><span class="tok-mi">40</span><span class="tok-p">,</span> <span class="tok-n">budget</span> <span class="tok-o">-</span> <span class="tok-n">elapsed</span><span class="tok-p">)</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">elapsed</span> <span class="tok-o">+=</span> <span class="tok-nb">min</span><span class="tok-p">(</span><span class="tok-n">duration</span><span class="tok-p">,</span> <span class="tok-n">cap</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-k">if</span> <span class="tok-n">duration</span> <span class="tok-o">&gt;</span> <span class="tok-n">cap</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>            <span class="tok-n">status</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;timeout&quot;</span>
+</span></span><span data-line="17"><span>        <span class="tok-n">trace</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">((</span><span class="tok-n">attempt</span><span class="tok-p">,</span> <span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">))</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-o">==</span> <span class="tok-mi">200</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;ok&quot;</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="20"><span>        <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;timeout&quot;</span><span class="tok-p">,</span> <span class="tok-mi">429</span><span class="tok-p">,</span> <span class="tok-mi">503</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">if</span> <span class="tok-n">attempt</span> <span class="tok-o">==</span> <span class="tok-mi">3</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="24"><span>        <span class="tok-n">wait</span> <span class="tok-o">=</span> <span class="tok-mi">30</span> <span class="tok-k">if</span> <span class="tok-n">status</span> <span class="tok-o">==</span> <span class="tok-mi">429</span> <span class="tok-k">else</span> <span class="tok-mi">10</span> <span class="tok-o">*</span> <span class="tok-mi">2</span> <span class="tok-o">**</span> <span class="tok-p">(</span><span class="tok-n">attempt</span> <span class="tok-o">-</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">if</span> <span class="tok-n">elapsed</span> <span class="tok-o">+</span> <span class="tok-n">wait</span> <span class="tok-o">&gt;=</span> <span class="tok-n">budget</span><span class="tok-p">:</span>
+</span></span><span data-line="26"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;deadline&quot;</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">elapsed</span> <span class="tok-o">+=</span> <span class="tok-n">wait</span>
+</span></span><span data-line="28"><span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">p95</span><span class="tok-p">(</span><span class="tok-n">samples</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>    <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-n">samples</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;empty&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>    <span class="tok-k">return</span> <span class="tok-nb">sorted</span><span class="tok-p">(</span><span class="tok-n">samples</span><span class="tok-p">)[</span><span class="tok-n">ceil</span><span class="tok-p">(</span><span class="tok-mf">0.95</span> <span class="tok-o">*</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">samples</span><span class="tok-p">))</span> <span class="tok-o">-</span> <span class="tok-mi">1</span><span class="tok-p">]</span>
+</span></span><span data-line="34"><span>
+</span></span><span data-line="35"><span>
+</span></span><span data-line="36"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>    <span class="tok-k">for</span> <span class="tok-n">ms</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-mi">75</span><span class="tok-p">):</span>
+</span></span><span data-line="38"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">55</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">25</span><span class="tok-p">)]),</span> <span class="tok-n">ms</span><span class="tok-p">))</span>
+</span></span><span data-line="39"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">p95</span><span class="tok-p">([</span><span class="tok-mi">10</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-mi">18</span> <span class="tok-o">+</span> <span class="tok-p">[</span><span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-mi">70</span><span class="tok-p">]))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.retry</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">query</span><span class="tok-p">,</span> <span class="tok-n">p95</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">LessonTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_deadline</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">55</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">25</span><span class="tok-p">)])</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;deadline&quot;</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-p">[(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-s2">&quot;timeout&quot;</span><span class="tok-p">,</span> <span class="tok-mi">40</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">2</span><span class="tok-p">,</span> <span class="tok-s2">&quot;timeout&quot;</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">)]))</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_exact</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">55</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">25</span><span class="tok-p">)]),</span> <span class="tok-mi">75</span><span class="tok-p">)[:</span><span class="tok-mi">2</span><span class="tok-p">],</span> <span class="tok-p">(</span><span class="tok-s2">&quot;ok&quot;</span><span class="tok-p">,</span> <span class="tok-mi">75</span><span class="tok-p">))</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_throttle</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">429</span><span class="tok-p">,</span> <span class="tok-mi">5</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">)])</span>
+</span></span><span data-line="15"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-mi">35</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;deadline&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="16"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-nb">next</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">2</span><span class="tok-p">))</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_stop</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">400</span><span class="tok-p">,</span> <span class="tok-mi">10</span><span class="tok-p">)]),</span> <span class="tok-mi">80</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-s2">&quot;stop&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_cap</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-n">ms</span><span class="tok-p">,</span> <span class="tok-n">log</span> <span class="tok-o">=</span> <span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">503</span><span class="tok-p">,</span> <span class="tok-mi">10</span><span class="tok-p">)]</span> <span class="tok-o">*</span> <span class="tok-mi">4</span><span class="tok-p">),</span> <span class="tok-mi">200</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">((</span><span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-n">ms</span><span class="tok-p">,</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">log</span><span class="tok-p">)),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>
+</span></span><span data-line="25"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_tail</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">p95</span><span class="tok-p">([</span><span class="tok-mi">70</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">]</span> <span class="tok-o">+</span> <span class="tok-p">[</span><span class="tok-mi">10</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-mi">18</span><span class="tok-p">),</span> <span class="tok-mi">60</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="28"><span>            <span class="tok-n">p95</span><span class="tok-p">([])</span>
+</span></span></code></pre>
+</details><a class="primary" href="checkpoint.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 53 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1 · 解释</a><a href="#s1">L2 · 推导</a><a href="#s2">L3 · 动手</a><a href="#s3">L4 · 排错</a><a href="#s4">L5 · 设计</a><a href="#s5">独立核对程序</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="layers.html" >09　容器与虚拟化</a><a href="tokens.html" >10　语言模型与分词</a><a href="attention.html" >11　Transformer 与注意力</a><a href="vectors.html" >12　向量与检索</a><a href="stream.html" >13　模型推理与接口</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a><a href="history.html" >18　长程状态</a><a href="registry.html" >35　工具平台</a><a href="boot.html" >51　虚拟机与 MicroVM</a><a href="assembly.html" >19　上下文组装</a><a href="compression.html" >20　压缩与预算</a><a href="adapters.html" >36　模型适配器</a><a href="pool.html" >52　沙箱池与快照</a><a href="rerank.html" >21　检索与重排</a><a href="memory.html" >22　记忆写入</a><a href="routing.html" >37　模型路由与降级</a><a href="receipts.html" >38　外部服务集成</a><a href="retry.html" aria-current=page>53　工具可靠性</a><a href="checkpoint.html" >54　长任务与状态存储</a></div></nav></aside>
+    <article><h1>第 53 章参考答案</h1>
+<h2 id="s0">L1 · 解释</h2>
+<p>前者限制某次等待，后者限制整个任务，包括之前的尝试和退避。</p>
+<h2 id="s1">L2 · 推导</h2>
+<p>第一次花 40，退避 10，只余 24。服务需要 25，最终在第 74 毫秒停止。</p>
+<h2 id="s2">L3 · 动手</h2>
+<p>准备四个 503，每次 10 毫秒，预算给 200。检查状态为 limit、轨迹长 3、第四个事件未被读取。</p>
+<h2 id="s3">L4 · 排错</h2>
+<p>429 要求等 30 毫秒。已用 5，等待完成后不剩时间，程序没有执行这次等待。</p>
+<h2 id="s4">L5 · 设计</h2>
+<p>把尝试关联到任务号，统计每个任务的下游调用总数，按层回放同一次故障。统一尝试上限，同时比较失败率与尾部延迟。</p>
+<h2 id="s5">独立核对程序</h2>
+<p>把代码保存为仓库根目录的 <code>check_retry.py</code>，在终端执行 <code>python -B check_retry.py</code>。保留断言，避免使用会跳过断言的 <code>-O</code> 选项。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.retry</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">query</span><span class="tok-p">,</span> <span class="tok-n">p95</span>
+
+<span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">503</span><span class="tok-p">,</span> <span class="tok-mi">10</span><span class="tok-p">)]</span> <span class="tok-o">*</span> <span class="tok-mi">4</span><span class="tok-p">)</span>
+<span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-n">trace</span> <span class="tok-o">=</span> <span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-mi">200</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-p">(</span><span class="tok-n">status</span><span class="tok-p">,</span> <span class="tok-n">elapsed</span><span class="tok-p">,</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">trace</span><span class="tok-p">))</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-s2">&quot;limit&quot;</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">,</span> <span class="tok-mi">3</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-nb">next</span><span class="tok-p">(</span><span class="tok-n">events</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-mi">503</span><span class="tok-p">,</span> <span class="tok-mi">10</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">query</span><span class="tok-p">(</span><span class="tok-nb">iter</span><span class="tok-p">([(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">55</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">200</span><span class="tok-p">,</span> <span class="tok-mi">25</span><span class="tok-p">)]),</span> <span class="tok-mi">74</span><span class="tok-p">)[</span><span class="tok-mi">0</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;deadline&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-n">p95</span><span class="tok-p">([</span><span class="tok-mi">70</span><span class="tok-p">,</span> <span class="tok-mi">60</span><span class="tok-p">]</span> <span class="tok-o">+</span> <span class="tok-p">[</span><span class="tok-mi">10</span><span class="tok-p">]</span> <span class="tok-o">*</span> <span class="tok-mi">18</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-mi">60</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;retry verified&quot;</span><span class="tok-p">)</span>
+</code></pre>
+<p>看到 <code>retry verified</code> 表示上述样本通过。模拟时钟说明等待如何相加，真实 P95 要从足够数量的任务记录计算。</p>
+<p><a href="retry.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>
