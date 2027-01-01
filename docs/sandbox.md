@@ -26,6 +26,27 @@ python -B -c "import os, subprocess, sys; print('parent', os.getpid(), flush=Tru
 
 独立的 Git Worktree 可以让两位开发者在不同目录编辑同一个仓库的分支。它们仍共用 Git 对象和部分配置。独立 Python 进程也可能拥有与父进程相同的系统权限。这两种机制适合管理工作空间，不能直接承担不可信代码的安全隔离。
 
+### 写第一个只读输入、只交付结果的子程序
+
+先把外面复杂的部分都拿走。将下面的三行存为仓库根目录的 `try_child.py`，执行 `python -B try_child.py pages=25`。它从终端接收一段文字，打印大写结果。
+
+```python
+import sys
+text = sys.argv[1]
+print(text.upper())
+```
+
+`sys.argv` 是按顺序排列的一组字符串。第 0 项是脚本名，第 1 项才是你输入的 pages=25。试着不带参数运行，程序会在取第 1 项时抛出 IndexError，因为列表根本没有这一项。你还没看到输出，程序就已经失败了。
+
+接下来把“人看屏幕”换成“程序检查结果”。在同一目录执行下面的两行。第一行传入参数，第二行故意漏掉参数。
+
+```bash
+python -B -c "import subprocess,sys; r=subprocess.run([sys.executable,'-B','try_child.py','pages=25'],capture_output=True,text=True); print(r.returncode,repr(r.stdout),bool(r.stderr))"
+python -B -c "import subprocess,sys; r=subprocess.run([sys.executable,'-B','try_child.py'],capture_output=True,text=True); print(r.returncode,repr(r.stdout),bool(r.stderr))"
+```
+
+正常情况下看到 `0 'PAGES=25\n' False` 和 `1 '' True`。stdout 是正常输出，stderr 是诊断输出，repr 让换行符可见，bool 在这里检查是否有诊断文字。程序也可能成功且有警告，或失败前打印过半截结果，因此先看退出码，再验收正文。正式实验把脚本固定在父程序中，把资料放在独立文件中，避免让数据变成要执行的代码。
+
 ### 给每次工作写一份清单
 
 | 问题 | 这次实验的答案 | 怎样验证 |
@@ -68,6 +89,26 @@ python -B -c "import os, subprocess, sys; print('parent', os.getpid(), flush=Tru
 ### 这段时间到底花在哪里
 
 串行情况下，总时间约等于准备目录、启动进程、等待程序、校验输出和清理之和。若准备与启动共 180 毫秒，转换 20 毫秒，回收 50 毫秒，总计 250 毫秒。将转换加速一倍只降到 240 毫秒。预热工作环境可能收益更大，但切换租户前必须验证清理和权限重置。上面的数字用于计算练习。
+
+### 有了平均耗时，为什么还要看第 95 百分位
+
+假设你负责给用户显示报告预览，承诺 95% 的请求在 1 秒内结束。拿 20 次假设测量做练习，其中 18 次花 0.2 秒，1 次花 2 秒，1 次花 6 秒。平均耗时为 `(18 × 0.2 + 2 + 6) ÷ 20 = 0.58 秒`。只看平均值会以为承诺已经兑现，实际只有 18/20，即 90% 达标。
+
+采用最近秩法算第 95 百分位（P95）。先从小到大排，再取第 `向上取整(0.95 × 20) = 19` 个值，结果为 2 秒。Python 列表从 0 开始数，所以第 19 项对应下标 18。可以自己运行下面这个小实验。
+
+```python
+from math import ceil
+
+times = [0.2] * 18 + [2, 6]
+times.sort()
+rank = ceil(0.95 * len(times))
+print(round(sum(times) / len(times), 2), times[rank - 1])
+print(sum(t <= 1 for t in times), len(times))
+```
+
+预期先看到 `0.58 2`，再看到 `18 20`。表达式 `t <= 1` 对每个样本产生一个真假值，求和时 True 贡献 1。更大的数据集可用不同分位数算法，比较前要统一口径。20 次样本只用于教学。
+
+若把等待上限收紧到 1 秒，最后两次都变成超时。只统计成功请求，P95 会骤降到 0.2 秒，但仍然有两位用户没有预览。发布时要同时展示成功率、超时率、成功耗时和所有请求的等待时间。超时样本只能说明真实完成时间超过已等的时长，不能把 1 秒当作它原本的完成时间。
 
 ## 🟡 实践篇 · 亲手制造三种结果
 
@@ -146,23 +187,23 @@ print(pathlib.Path("input.txt").read_text(encoding="utf8").upper())
 #### 第 18–27 行 · 准备这一次任务的工作台
 
 ```python source
-def render(mode="normal", root=".local/tmp", timeout=2):
+def render(mode="normal", root=".local/tmp", timeout=2, *, text="pages=20"):
     if mode not in ("normal", "slow", "fail"):
         raise ValueError("unknown job")
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as work:
-        Path(work, "input.txt").write_text("pages=20", encoding="utf8")
+        Path(work, "input.txt").write_text(text, encoding="utf8")
         env = {"TEMP": work, "TMP": work, "TMPDIR": work}
         if os.name == "nt":
             env["SystemRoot"] = os.environ["SystemRoot"]
 ```
 
-- **18 行**　render 接收模式、临时根目录和等待秒数。命令行只暴露模式，测试可以单独指定目录与超时。
+- **18 行**　render 接收模式、临时根目录、等待秒数和要处理的文字。星号后面的 text 需写出参数名，默认是 pages=20。命令行只暴露模式，测试可以单独指定目录与超时。
 - **19–20 行**　即使有人绕过命令行，直接从 Python 调用函数，未知模式仍会在创建目录前被拒绝。
 - **21–22 行**　确保可重复使用的根目录存在。程序清理的是下一行创建的专用子目录。
 - **23 行**　`with` 进入临时目录的管理范围，work 保存本次子目录路径。它不会切换父进程的当前目录。
-- **24 行**　把 pages=20 写进本次目录。换个目录运行相同任务时，两个 input.txt 有不同的完整路径。
+- **24 行**　把本次传入的 text 写进目录。独立实验用 pages=20，串联项目用数据库中读出的草稿。换个目录运行相同任务时，两个 input.txt 有不同的完整路径。
 - **25 行**　显式构造传给子进程的环境变量表。TEMP、TMP 和 TMPDIR 都指向本次工作目录。这只是告诉遵守这些变量的程序去哪里放临时文件。
 - **26–27 行**　在 Windows 上保留必要的 SystemRoot。减少环境变量传递不等于撤销操作系统账户已有的文件权限。
 
@@ -254,6 +295,60 @@ print(p.read_text().upper())'
 
 **对照实验。** 保持其他项不变，将写入点从 /tmp 改为容器根下的 /input.txt，预期写入失败。检查具体报错，普通用户本来就可能无权写根目录，所以单次失败不能独立证明只读标志生效。另用容器配置记录核对真实限制，不要为验证而提高权限。
 
+### 串联项目 3/3 · 让真实草稿进入子进程
+
+在第 31 章的 `my_report.py` 末尾继续添加下面的函数和入口。若只想直接体验成品，在仓库根目录运行 `python -B report_demo.py`。成品是三章项目代码按顺序拼接后的同一份程序。
+
+```python project
+def preview(db, task, b_pages, mode="normal"):
+    action, body = draft(db, task, b_pages)
+    output = sandbox.render(mode, text=body)
+    if output != body.upper():
+        raise RuntimeError(f"draft={action}, preview={output}")
+    return action, output
+
+
+if __name__ == "__main__":
+    print(*preview(".local/artifacts/demo.sqlite", "report-v1", 13))
+```
+
+**先看数据走向。** 下图假设该编号第一次保存成功。左侧是输入，箭头右边写的是下一段真实接收到的值。
+
+```text
+B=13 → collect 核验 12+13 → 25
+     → draft 写入并查回 → ('created', 'pages=25')
+     → render 写入 input.txt → 子进程读到 pages=25
+     → 父进程收到 PAGES=25 → 校验相等 → 用户看到 created PAGES=25
+```
+
+第一个返回值 action 表示这次保存的动作。第二个值 body 是实际读回的正文，作为 text 交给子进程。父进程独立算一次预期结果，发现超时、退出码或错误预览时都抛出异常。这个微型实验可以轻易复算答案。真实的长报告转换通常要验证文件格式、页数、任务版本和内容抽样，不能假设永远有一份低成本的标准答案。
+
+**第一次交付。** 在根目录连续运行两次。若你先运行了成品，两份程序共用 demo.sqlite，可能第一次就会复用，这是正确的。
+
+```bash
+python -B my_report.py
+python -B my_report.py
+```
+
+新库预期依次显示 `created PAGES=25` 和 `reused PAGES=25`。若依然是 20，先打印 collect 的返回值，再查 draft 的正文，最后检查 render 是否传了 text。第一处从 25 变回 20 的交接点就是优先排查的位置。
+
+**演练一次部分失败。** 换用新的任务号 r9，把 B 改为 5。先预测最终页数并写在纸上，再逐行执行。第一条会故意抛出异常。
+
+```bash
+python -B -c "from my_report import preview; print(preview('.local/artifacts/demo.sqlite', 'r9', 5, 'slow'))"
+python -B -c "from my_report import preview; print(preview('.local/artifacts/demo.sqlite', 'r9', 5))"
+```
+
+首次使用该编号时，第一条的错误末行应含 `draft=created, preview=timeout`，第二条返回 `('reused', 'PAGES=17')`。此处重试会再次核验资料、检查保存状态并重新生成预览，已提交的草稿只保留一份。真正的长任务若重新读取代价很高，还要把已核验的输入版本和可复用结果写入检查点。
+
+**交付验收。** 在终端执行 `python -B -m unittest discover -s tests -p test_report.py -v`，这组测试针对仓库里的成品。要验证自己的版本，把下面的独立核对命令也跑一遍。它会使用另一份任务号，内容必须跟着输入变化。
+
+```bash
+python -B -c "from my_report import preview; a, value = preview('.local/artifacts/demo.sqlite', 'check-0', 0); assert value == 'PAGES=12'; print(a, value)"
+```
+
+[查看项目成品](../report_demo.py) · [查看集成测试](../tests/test_report.py)
+
 ## 🟠 进阶篇 · 从 Docker SDK 的调用链找等待点
 
 阅读 [Docker SDK for Python 的 run 入口](https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/models/containers.py#L535-L568)和[实际执行路径](https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/models/containers.py#L868-L912)。这是固定提交的静态研读，命令行实验与 Python SDK 是不同入口。
@@ -261,6 +356,18 @@ print(p.read_text().upper())'
 1. 创建容器时若缺少镜像，示例版本的高层 run 会尝试拉取后再创建。对照本课命令行选择的禁止自动拉取，解释为什么同一镜像名在两种调用下会表现不同。
 2. start 后若启用 detach，会直接返回容器对象。此时只确认已启动，获取完成状态是调用者的责任。同步路径还会根据日志驱动决定怎样收集输出。
 3. wait 返回状态码，随后处理日志和移除，再按状态决定是否报错。若控制面请求在途中断开，客户端看不到响应不代表容器已被移除，需要用任务标识对账。
+
+### 源码研究题 · SDK 返回后，程序到底进行到哪一步
+
+逐行阅读 [Docker SDK 876–912 行](https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/models/containers.py#L876-L912)，每遇到 return 或 raise 就停笔。下面三条路径共用相同的创建和启动步骤。
+
+| 条件 | 观察点 | 调用者应作的判断 |
+| --- | --- | --- |
+| detach 为真 | 884 行启动后，887 行就返回对象 | 此调用没有等到 897 行，完成状态还要另查 |
+| 同步，退出为 0，日志驱动不属于代码列举的两种 | 891 行 out 初始为空，892 行的分支未进入，910–911 行可能返回 None | 不能把缺失日志等同于程序失败，仍需检查业务产物 |
+| 同步，退出非零，remove 为真 | 897 行读退出码，903–904 行尝试移除，随后 905–908 行抛出异常 | 如果移除自身失败，调用方还可能先收到清理异常，必须保留任务标识便于核对 |
+
+把这个结论应用回项目。draft 完成、preview 完成和工作区回收是三个事实。若只存一个总状态 failed，重试时就不知道该从哪一步继续。可以记录每个事实的回执和失败原因，给用户显示“草稿已保存，预览生成失败”。以上是指定版本的源码路径分析，不能代替容器环境实测。
 
 **调试练习。** 从 `python -m pdb labs/sandbox.py fail` 进入，`l` 列源码，给检查 returncode 的行加断点，用 `p result.returncode` 与 `p result.stdout` 对照，继续到退出后再查临时目录。扩展练习用 `time.perf_counter()` 记录启动前、返回后和清理后三个时刻。保持同一程序和输入，各试若干次，单列冷启动与中位数。测到的整段等待含创建和执行，不要把它全部记成转换时间。
 

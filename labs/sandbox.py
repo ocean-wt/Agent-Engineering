@@ -15,13 +15,13 @@ print(pathlib.Path("input.txt").read_text(encoding="utf8").upper())
 """
 
 
-def render(mode="normal", root=".local/tmp", timeout=2):
+def render(mode="normal", root=".local/tmp", timeout=2, *, text="pages=20"):
     if mode not in ("normal", "slow", "fail"):
         raise ValueError("unknown job")
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root) as work:
-        Path(work, "input.txt").write_text("pages=20", encoding="utf8")
+        Path(work, "input.txt").write_text(text, encoding="utf8")
         env = {"TEMP": work, "TMP": work, "TMPDIR": work}
         if os.name == "nt":
             env["SystemRoot"] = os.environ["SystemRoot"]
