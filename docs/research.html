@@ -11,8 +11,8 @@
 <search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
-</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">Phase 5 第 1 批</a><a href="#s1">怎样复核</a><a href="#s2">试读反馈后的教学方法调研</a><a href="#s3">代码阅读体验</a><a href="#s4">Phase 5 第二批 · 版本、队列与执行边界</a>
-    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a></div></nav></aside>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">Phase 5 第 1 批</a><a href="#s1">怎样复核</a><a href="#s2">试读反馈后的教学方法调研</a><a href="#s3">代码阅读体验</a><a href="#s4">Phase 5 第二批 · 版本、队列与执行边界</a><a href="#s5">Phase 5 第三批 · 请求、回执与执行边界</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a></div></nav></aside>
     <article><h1>源码研究与开源方案选型</h1>
 <p>调研问题是如何让第一次写 Python 的人，先重现一次失败，再读懂成熟实现。检索 GitHub 的 <code>agent course language:python</code>、<code>langgraph in:name</code> 与沙箱相关项目，随后直接核对六个官方仓库的默认分支、归档标志、许可元数据和下列文件。查询时六者均未归档。以下链接固定到阅读时的提交，便于复查，不能据此推断此后的维护或兼容性。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
@@ -132,6 +132,49 @@
 <td>第 49 章如何定位输入目标</td>
 <td><a href="https://github.com/appium/appium">Appium</a> 的 <a href="https://github.com/appium/python-client/blob/cb98fffbdaf1cd987df2dc7077323cffe59d7b56/appium/webdriver/extensions/context.py#L23-L62">Python 客户端</a> 提供上下文读写接口</td>
 <td>静态阅读接口，用虚构界面快照额外核对窗口、焦点和确认。没有连接手机或向桌面发送按键</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="s5">Phase 5 第三批 · 请求、回执与执行边界</h2>
+<p>在 GitHub 检索了 HTTPX、python-jsonschema、SQLite、AutoGen、LangGraph 和 Docker SDK。选择能让初学者看到每一步状态变化的接口。正文链接固定到本次跟读的源码提交，库的本机执行版本与阅读版本分别记录。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>章节</th>
+<th>复用与源码入口</th>
+<th>验证范围</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>06</td>
+<td><a href="https://github.com/encode/httpx">HTTPX</a> 支持同步和异步客户端。为了直接看到空响应行怎样变成异常，本课用 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/http/client.py#L291-L307">CPython 3.12.7 的 http.client</a> 和 http.server</td>
+<td>本机回环地址实际发送 POST，观察登记前后断开和读取超时。保存动作只写内存</td>
+</tr>
+<tr>
+<td>07</td>
+<td><a href="https://github.com/python-jsonschema/jsonschema/blob/78968204376ecb3a0bf2fc42d08aecfd275729e0/jsonschema/_keywords.py#L302-L321">python-jsonschema 的 properties 和 required</a> 分别处理已有属性和缺失字段。基础实验保留显式检查，演示重复键和业务归属</td>
+<td>标准库实验外，用 PyYAML 6.0.3、jsonschema 4.23.0 对照类型和结构。源码阅读固定在链接所示提交</td>
+</tr>
+<tr>
+<td>08</td>
+<td>复用 <a href="https://github.com/sqlite/sqlite">SQLite</a> 和 Python 标准库，跟读 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Modules/_sqlite/connection.c#L2325-L2355">连接退出的提交与回滚分支</a></td>
+<td>内存库注入异常、约束冲突，临时文件库关闭后重新打开</td>
+</tr>
+<tr>
+<td>17</td>
+<td><a href="https://github.com/microsoft/autogen/blob/8390985108cb1e3881f5f7297765758d8ad2540c/python/packages/autogen-agentchat/src/autogen_agentchat/teams/_group_chat/_round_robin_group_chat.py#L58-L82">AutoGen 的轮转管理器</a> 保存下一位发言人的下标。业务复核还要检查说话者、版本和分歧</td>
+<td>固定函数模拟角色，仅生成提交意图，不调用模型</td>
+</tr>
+<tr>
+<td>34</td>
+<td><a href="https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L245-L263">LangGraph 的 SQLite 检查点查询</a> 区分指定 ID 与获取最新记录</td>
+<td>用 JSON 和字典重建输入引用、比对工具回执，未启动 LangGraph 服务</td>
+</tr>
+<tr>
+<td>50</td>
+<td><a href="https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/types/services.py#L254-L275">Docker SDK 的 Mount</a> 分别声明来源、目标、类型和只读属性</td>
+<td>临时文件真实读写，受信函数判断动作。没有部署挂载、容器或真实网络出口规则</td>
 </tr>
 </tbody>
 </table></div>

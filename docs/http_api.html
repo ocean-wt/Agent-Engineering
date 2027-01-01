@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>06｜网络与 API，断线时草稿究竟保存了吗？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 沿着一条请求走到服务端</a><a href="#s1">🔵 原理篇 · 找出客户端无法区分的两条路径</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 客户端在哪里判定连接已断开</a><a href="#s4">🔴 架构篇 · 为没有回执的写操作设计一条路</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" aria-current=page>06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a></div></nav></aside>
+    <article><div class="eyebrow">实验 07　/　HTTP & API　 ·　 CH.06</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 沿着一条请求走到服务端</a><a href="#s1">🔵 原理篇 · 找出客户端无法区分的两条路径</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 客户端在哪里判定连接已断开</a><a href="#s4">🔴 架构篇 · 为没有回执的写操作设计一条路</a><a href="#s5">自测、面试与交付</a></details><h1>06｜网络与 API，断线时草稿究竟保存了吗？</h1>
+<blockquote>
+<p>点击保存，加载圈转了几秒，最后只剩“连接已断开”。再点一次是补救，还是重复创建？</p>
+</blockquote>
+<p>先理解 <a href="concurrency.html">第 05 章</a> 的等待和取消。本章用 Python 3.10+ 标准库在本机启动一次性 HTTP 服务。无需互联网、账号或密钥，系统需允许程序监听本机回环地址。你会亲眼看到完全相同的客户端错误对应两种不同结果。</p>
+<h2 id="s0">🟢 基础篇 · 沿着一条请求走到服务端</h2>
+<p>把保存草稿想成去窗口交表。你递出申请，工作人员登记，然后给你回执。窗口突然关闭时，你手上缺的是回执。对方有没有登记，单看你空着的手无法判断。网络还会把数据分成许多小段传输，所以应用需要明确规定一条完整请求长什么样。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>要解决的问题</th>
+<th>实验里的位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IP 地址</td>
+<td>把数据送往哪个网络地址</td>
+<td>127.0.0.1 是本机回环地址</td>
+</tr>
+<tr>
+<td>端口</td>
+<td>在这台机器上找哪个服务入口</td>
+<td>绑定 0 让系统分配可用端口</td>
+</tr>
+<tr>
+<td>TCP</td>
+<td>连接正常时按顺序交付字节流，处理传输丢失</td>
+<td>传送请求和响应，无法证明业务提交</td>
+</tr>
+<tr>
+<td>HTTP</td>
+<td>规定方法、路径、消息头和响应状态等</td>
+<td>POST /draft，成功返回 201</td>
+</tr>
+<tr>
+<td>API</td>
+<td>约定程序可以请求什么、要交什么、怎样解释返回</td>
+<td>此处只约定保存一份固定的虚构草稿</td>
+</tr>
+</tbody>
+</table></div>
+<p>浏览器打开站点时常用 GET 读取资源。这里用 POST 提交创建请求。请求行告诉服务要做什么，Host 等请求头提供附加信息，需要传资料时还会带正文。本练习省略正文，服务端直接登记 T。201 表示服务报告资源已创建。404 通常表示找不到目标，500 表示服务内部错误。收到错误响应与完全收不到响应，能用来排查的证据不同。</p>
+<h3 id="part1">WebSocket 和 RPC 放在哪里</h3>
+<p>HTTP 请求与响应很适合一次保存。若要持续推送长任务进度，WebSocket 可以让双方在一条持续连接上互发消息。重连后仍要靠事件序号查缺补漏。RPC 把远程请求包装成类似 <code>save_draft(T)</code> 的方法调用，可以借助 HTTP 等传输机制实现。即使调用形式像本地函数，等待超时后仍要处理结果未知。</p>
+<h2 id="s1">🔵 原理篇 · 找出客户端无法区分的两条路径</h2>
+<p>把一次保存拆成四个事件。客户端发出请求，服务端接收，服务端登记，客户端读到回执。让连接分别在登记前和登记后中断。</p>
+<pre data-label="文本"><code class="language-text">路径甲  发出 → 接收 → 断开                       客户端没有状态行
+路径乙  发出 → 接收 → 登记 T → 断开              客户端没有状态行
+路径丙  发出 → 接收 → 登记 T → 发送并收到 201     客户端明确成功
+</code></pre>
+<p>甲乙的观测值相同，登记数分别为 0 和 1。只接受“连接已断开”这一条输入的判断函数，没法同时答对两次。解决问题需要增加信息，比如按任务号查询服务端的权威记录。</p>
+<p>超时描述的是等待上限。假设在客户端开始等响应后的第 50 毫秒完成登记，第 300 毫秒才会发回状态行，而读取上限为 200 毫秒，调用者会先停止等待。把上限改为 500 毫秒也只能覆盖这组假设，不能消除断线。下面的实验用事件控制等待顺序，避免依赖恰好卡在某个毫秒。</p>
+<section id="lab" data-lab="http_api"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>请求</span><span data-node="1"><i>2</i>登记</span><span data-node="2"><i>3</i>回执</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/http_api.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_http_api.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">normal (201, 1)
+before (&#x27;closed&#x27;, 0)
+after (&#x27;closed&#x27;, 1)
+delay (&#x27;timeout&#x27;, 1)
+</code></pre>
+<p>括号内左边是客户端观测，右边是测试者在服务线程结束后清点的记录数。客户端在真实网络中看不到这个列表。这里的“保存”特指追加到内存，持久化将在 <a href="transactions.html">第 08 章</a> 验证。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–3 行 · 找到两端和同步信号</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">http.client</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">HTTPConnection</span><span class="tok-p">,</span> <span class="tok-n">RemoteDisconnected</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">http.server</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">BaseHTTPRequestHandler</span><span class="tok-p">,</span> <span class="tok-n">HTTPServer</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">threading</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Event</span><span class="tok-p">,</span> <span class="tok-n">Thread</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　HTTPConnection 负责客户端收发，RemoteDisconnected 表示响应开始前对端关闭。</li>
+<li><strong>2 行</strong>　导入服务和每次请求使用的处理类。</li>
+<li><strong>3 行</strong>　Thread 让服务与客户端同时推进，Event 用来通知等待中的服务可以收尾。</li>
+</ul>
+<h4>第 6–12 行 · 为每轮创建独立记录</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="6"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">experiment</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">saved</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">release</span> <span class="tok-o">=</span> <span class="tok-n">Event</span><span class="tok-p">()</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>    <span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Draft</span><span class="tok-p">(</span><span class="tok-n">BaseHTTPRequestHandler</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">log_message</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-o">*</span><span class="tok-n">args</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>            <span class="tok-k">pass</span>
+</span></span></code></pre>
+<ul>
+<li><strong>6–8 行</strong>　mode 是实验控制量。每一轮初始化新列表和一个尚未触发的事件。</li>
+<li><strong>10–12 行</strong>　在函数内部定义处理类，让它能使用本轮的变量。覆盖日志函数以保持输出简短。</li>
+</ul>
+<h4>第 14–24 行 · 把断点放在登记动作两侧</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="14"><span>        <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">do_POST</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="15"><span>            <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;before&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>                <span class="tok-k">return</span>
+</span></span><span data-line="17"><span>            <span class="tok-n">saved</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>            <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;after&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>                <span class="tok-k">return</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;delay&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>                <span class="tok-n">release</span><span class="tok-o">.</span><span class="tok-n">wait</span><span class="tok-p">(</span><span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>                <span class="tok-k">return</span>
+</span></span><span data-line="23"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">send_response</span><span class="tok-p">(</span><span class="tok-mi">201</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">end_headers</span><span class="tok-p">()</span>
+</span></span></code></pre>
+<ul>
+<li><strong>14 行</strong>　标准库根据 POST 方法调用这个处理函数。本例只有一个客户端和一个约定路径，处理器没有实现路径路由。</li>
+<li><strong>15–16 行</strong>　before 直接结束，没有发送响应。</li>
+<li><strong>17 行</strong>　把 T 加入列表，模拟一次业务生效。</li>
+<li><strong>18–19 行</strong>　after 在生效后离开，仍没有状态行。</li>
+<li><strong>20–22 行</strong>　delay 等客户端给出信号，最多等待 5 秒，然后结束。</li>
+<li><strong>23–24 行</strong>　正常路径先准备 201，再结束响应头并发出。</li>
+</ul>
+<h4>第 26–35 行 · 在同一台电脑上收发</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="26"><span>    <span class="tok-k">with</span> <span class="tok-n">HTTPServer</span><span class="tok-p">((</span><span class="tok-s2">&quot;127.0.0.1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">),</span> <span class="tok-n">Draft</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">server</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">server</span><span class="tok-o">.</span><span class="tok-n">timeout</span> <span class="tok-o">=</span> <span class="tok-mi">5</span>
+</span></span><span data-line="28"><span>        <span class="tok-n">thread</span> <span class="tok-o">=</span> <span class="tok-n">Thread</span><span class="tok-p">(</span><span class="tok-n">target</span><span class="tok-o">=</span><span class="tok-n">server</span><span class="tok-o">.</span><span class="tok-n">handle_request</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-n">thread</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="30"><span>        <span class="tok-n">client</span> <span class="tok-o">=</span> <span class="tok-n">HTTPConnection</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">server</span><span class="tok-o">.</span><span class="tok-n">server_address</span><span class="tok-p">,</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">)</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>            <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">request</span><span class="tok-p">(</span><span class="tok-s2">&quot;POST&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;/draft&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;delay&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="34"><span>                <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">sock</span><span class="tok-o">.</span><span class="tok-n">settimeout</span><span class="tok-p">(</span><span class="tok-mf">0.2</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>            <span class="tok-n">seen</span> <span class="tok-o">=</span> <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">getresponse</span><span class="tok-p">()</span><span class="tok-o">.</span><span class="tok-n">status</span>
+</span></span></code></pre>
+<ul>
+<li><strong>26–27 行</strong>　只监听回环地址，系统选端口。5 秒是服务等待接入的上限。</li>
+<li><strong>28–29 行</strong>　传入函数本身让新线程处理一次请求。若在这里先调用它，主线程就无法及时发出请求。</li>
+<li><strong>30 行</strong>　星号展开服务器实际地址和端口。一般连接操作设置 2 秒超时。</li>
+<li><strong>31–32 行</strong>　发出 POST 请求，尚未取得返回状态。</li>
+<li><strong>33–34 行</strong>　只给 delay 场景缩短后续套接字等待上限，0.2 秒等于 200 毫秒。</li>
+<li><strong>35 行</strong>　等待响应，读到后提取状态码。</li>
+</ul>
+<h4>第 36–44 行 · 分别记录断开与超时</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="36"><span>        <span class="tok-k">except</span> <span class="tok-n">RemoteDisconnected</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>            <span class="tok-n">seen</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;closed&quot;</span>
+</span></span><span data-line="38"><span>        <span class="tok-k">except</span> <span class="tok-ne">TimeoutError</span><span class="tok-p">:</span>
+</span></span><span data-line="39"><span>            <span class="tok-n">seen</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;timeout&quot;</span>
+</span></span><span data-line="40"><span>        <span class="tok-k">finally</span><span class="tok-p">:</span>
+</span></span><span data-line="41"><span>            <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">close</span><span class="tok-p">()</span>
+</span></span><span data-line="42"><span>            <span class="tok-n">release</span><span class="tok-o">.</span><span class="tok-n">set</span><span class="tok-p">()</span>
+</span></span><span data-line="43"><span>            <span class="tok-n">thread</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">()</span>
+</span></span><span data-line="44"><span>    <span class="tok-k">return</span> <span class="tok-n">seen</span><span class="tok-p">,</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">saved</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>36–39 行</strong>　只捕获这两类预期异常，其他错误保留现场。</li>
+<li><strong>40–43 行</strong>　无论走哪条路径都关闭客户端、唤醒等待者并等服务线程结束。顺序反过来会白等。</li>
+<li><strong>44 行</strong>　两边结束后才清点记录，避免读取尚未稳定的状态。</li>
+</ul>
+<h4>第 47–49 行 · 做四次独立对照</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="47"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="48"><span>    <span class="tok-k">for</span> <span class="tok-n">case</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;before&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;after&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;delay&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="49"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">case</span><span class="tok-p">,</span> <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-n">case</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>47–48 行</strong>　直接运行文件时依次切换四个控制量。</li>
+<li><strong>49 行</strong>　每轮只输出场景、观测和计数。</li>
+</ul>
+<h3 id="project">项目练习 · 证明一个错误提示不够用</h3>
+<p>在仓库根目录保存为 <code>lost_reply.py</code>，执行 <code>python -B lost_reply.py</code>。假设界面只能读到下标 0，能不能区分这两个任务？</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.http_api</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">experiment</span>
+
+<span class="tok-n">a</span> <span class="tok-o">=</span> <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;before&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;after&quot;</span><span class="tok-p">)</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">],</span> <span class="tok-n">b</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">])</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">],</span> <span class="tok-n">b</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">])</span>
+<span class="tok-k">assert</span> <span class="tok-n">a</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-n">b</span><span class="tok-p">[</span><span class="tok-mi">0</span><span class="tok-p">]</span>
+<span class="tok-k">assert</span> <span class="tok-n">a</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">b</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">]</span>
+</code></pre>
+<p>第一行两个 closed，第二行却是 0 和 1。把 after 改成 before，第二个断言就会失败，说明实验必须把故障放在生效动作两侧。若提示无法绑定地址，先核实本机是否允许回环监听，仍受限时可先使用网页模拟。</p>
+<h2 id="s3">🟠 进阶篇 · 客户端在哪里判定连接已断开</h2>
+<p>跟读 <a href="https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/http/client.py#L291-L307">CPython 3.12.7 的 HTTPResponse 第 291–307 行</a>。先尝试读第一行，检查长度。若读到空串，在拆解协议版本和状态之前就抛出 RemoteDisconnected。这里没有查询服务端保存状态的步骤。读到有内容却格式错误的行会走另外的解析分支。</p>
+<p>运行 <code>python -B -m pdb labs/http_api.py</code>，输入 <code>b 44</code>、<code>c</code>、<code>p (mode, seen, saved)</code>。再两次交替输入 <code>c</code> 和相同的打印命令，观察 before、after 的记录差异。输入 <code>q</code> 退出。在第 44 行暂停时两个线程已完成，避免人为停顿改变网络时序。</p>
+<p>如果经常超时，先分别记录排队、建立连接、服务处理和读取响应的耗时。单次套接字超时并非整个业务的总截止时间。多个阶段和多轮重试会叠加，盲目延长等待还会占住更多并发位置。</p>
+<h2 id="s4">🔴 架构篇 · 为没有回执的写操作设计一条路</h2>
+<p>客户端先保存稳定的业务编号，服务端用它识别同一动作。接到重复请求时，相同编号和内容复用回执，内容不同就报告冲突。断连后先按编号查账。明确成功就展示结果，尚在运行就等待，查不到也要考虑写入仍在路上。只有服务保证同键防重且预算允许，才用原编号重试。无法核实的操作转人工处理。</p>
+<p>假设每秒 10 次请求，平均等待从 0.2 秒升至 2 秒，稳态下平均在途请求约从 2 个升至 20 个。这里用的是到达率乘平均停留时间，前提是系统稳定且平均值有代表性。若无条件重发，实际到达率还会升高。上线时限制尝试次数并保留查账通道，异常时关闭自动重试。</p>
+<p>本课的 http.server 只用于本机教学。正式接入还要处理身份、传输保护、访问范围和请求大小。持续进度和最终回执分别记录，界面显示“正在核对”比凭断线直接宣布失败更准确。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　IP、端口、HTTP 路径分别定位什么？</li>
+<li><strong>L2</strong>　服务在 50 毫秒登记，300 毫秒返回，读取上限为 200 毫秒，双方各看到什么？</li>
+<li><strong>L3</strong>　写出一个能证明断线后已登记的断言。</li>
+<li><strong>L4</strong>　抓到 closed 后有人想立刻重新创建一份草稿，缺了哪条证据？</li>
+<li><strong>L5</strong>　怎样让长任务在进度连接断开后仍可安全恢复？</li>
+</ul>
+<p><a href="http_api-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">http.client</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">HTTPConnection</span><span class="tok-p">,</span> <span class="tok-n">RemoteDisconnected</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">http.server</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">BaseHTTPRequestHandler</span><span class="tok-p">,</span> <span class="tok-n">HTTPServer</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">threading</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Event</span><span class="tok-p">,</span> <span class="tok-n">Thread</span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">experiment</span><span class="tok-p">(</span><span class="tok-n">mode</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">saved</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">release</span> <span class="tok-o">=</span> <span class="tok-n">Event</span><span class="tok-p">()</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>    <span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Draft</span><span class="tok-p">(</span><span class="tok-n">BaseHTTPRequestHandler</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">log_message</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">,</span> <span class="tok-o">*</span><span class="tok-n">args</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>            <span class="tok-k">pass</span>
+</span></span><span data-line="13"><span>
+</span></span><span data-line="14"><span>        <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">do_POST</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="15"><span>            <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;before&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>                <span class="tok-k">return</span>
+</span></span><span data-line="17"><span>            <span class="tok-n">saved</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="18"><span>            <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;after&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>                <span class="tok-k">return</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;delay&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="21"><span>                <span class="tok-n">release</span><span class="tok-o">.</span><span class="tok-n">wait</span><span class="tok-p">(</span><span class="tok-mi">5</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>                <span class="tok-k">return</span>
+</span></span><span data-line="23"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">send_response</span><span class="tok-p">(</span><span class="tok-mi">201</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">end_headers</span><span class="tok-p">()</span>
+</span></span><span data-line="25"><span>
+</span></span><span data-line="26"><span>    <span class="tok-k">with</span> <span class="tok-n">HTTPServer</span><span class="tok-p">((</span><span class="tok-s2">&quot;127.0.0.1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">),</span> <span class="tok-n">Draft</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">server</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>        <span class="tok-n">server</span><span class="tok-o">.</span><span class="tok-n">timeout</span> <span class="tok-o">=</span> <span class="tok-mi">5</span>
+</span></span><span data-line="28"><span>        <span class="tok-n">thread</span> <span class="tok-o">=</span> <span class="tok-n">Thread</span><span class="tok-p">(</span><span class="tok-n">target</span><span class="tok-o">=</span><span class="tok-n">server</span><span class="tok-o">.</span><span class="tok-n">handle_request</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>        <span class="tok-n">thread</span><span class="tok-o">.</span><span class="tok-n">start</span><span class="tok-p">()</span>
+</span></span><span data-line="30"><span>        <span class="tok-n">client</span> <span class="tok-o">=</span> <span class="tok-n">HTTPConnection</span><span class="tok-p">(</span><span class="tok-o">*</span><span class="tok-n">server</span><span class="tok-o">.</span><span class="tok-n">server_address</span><span class="tok-p">,</span> <span class="tok-n">timeout</span><span class="tok-o">=</span><span class="tok-mi">2</span><span class="tok-p">)</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>            <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">request</span><span class="tok-p">(</span><span class="tok-s2">&quot;POST&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;/draft&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="33"><span>            <span class="tok-k">if</span> <span class="tok-n">mode</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;delay&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="34"><span>                <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">sock</span><span class="tok-o">.</span><span class="tok-n">settimeout</span><span class="tok-p">(</span><span class="tok-mf">0.2</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>            <span class="tok-n">seen</span> <span class="tok-o">=</span> <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">getresponse</span><span class="tok-p">()</span><span class="tok-o">.</span><span class="tok-n">status</span>
+</span></span><span data-line="36"><span>        <span class="tok-k">except</span> <span class="tok-n">RemoteDisconnected</span><span class="tok-p">:</span>
+</span></span><span data-line="37"><span>            <span class="tok-n">seen</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;closed&quot;</span>
+</span></span><span data-line="38"><span>        <span class="tok-k">except</span> <span class="tok-ne">TimeoutError</span><span class="tok-p">:</span>
+</span></span><span data-line="39"><span>            <span class="tok-n">seen</span> <span class="tok-o">=</span> <span class="tok-s2">&quot;timeout&quot;</span>
+</span></span><span data-line="40"><span>        <span class="tok-k">finally</span><span class="tok-p">:</span>
+</span></span><span data-line="41"><span>            <span class="tok-n">client</span><span class="tok-o">.</span><span class="tok-n">close</span><span class="tok-p">()</span>
+</span></span><span data-line="42"><span>            <span class="tok-n">release</span><span class="tok-o">.</span><span class="tok-n">set</span><span class="tok-p">()</span>
+</span></span><span data-line="43"><span>            <span class="tok-n">thread</span><span class="tok-o">.</span><span class="tok-n">join</span><span class="tok-p">()</span>
+</span></span><span data-line="44"><span>    <span class="tok-k">return</span> <span class="tok-n">seen</span><span class="tok-p">,</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">saved</span><span class="tok-p">)</span>
+</span></span><span data-line="45"><span>
+</span></span><span data-line="46"><span>
+</span></span><span data-line="47"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="48"><span>    <span class="tok-k">for</span> <span class="tok-n">case</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;before&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;after&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;delay&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="49"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">case</span><span class="tok-p">,</span> <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-n">case</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.http_api</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">experiment</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">ApiTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_normal</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-mi">201</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_before</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;before&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;closed&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">))</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_after</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="13"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;after&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;closed&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_delayed</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;delay&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;timeout&quot;</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">))</span>
+</span></span><span data-line="17"><span>
+</span></span><span data-line="18"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_independent</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="19"><span>        <span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;normal&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">experiment</span><span class="tok-p">(</span><span class="tok-s2">&quot;before&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;closed&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><a class="primary" href="contracts.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

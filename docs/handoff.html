@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>34｜上下文与执行交接，恢复后为什么读到另一份报告？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 快递单能帮你找回哪一个包裹</a><a href="#s1">🔵 原理篇 · 恢复需要三份能对得上的证据</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 指定检查点与获取最新检查点</a><a href="#s4">🔴 架构篇 · 保留引用会节省什么，又依赖什么</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" aria-current=page>34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a></div></nav></aside>
+    <article><div class="eyebrow">实验 20　/　Handoff　 ·　 CH.34</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 快递单能帮你找回哪一个包裹</a><a href="#s1">🔵 原理篇 · 恢复需要三份能对得上的证据</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 指定检查点与获取最新检查点</a><a href="#s4">🔴 架构篇 · 保留引用会节省什么，又依赖什么</a><a href="#s5">自测、面试与交付</a></details><h1>34｜上下文与执行交接，恢复后为什么读到另一份报告？</h1>
+<blockquote>
+<p>昨天核准的是 A=12、B=8。今天 B 改成了 13。电脑重启后，助手说“已按昨天的任务完成，共 25 页”。算术没错，任务却做错了。</p>
+</blockquote>
+<p>先读 <a href="recovery.html">第 31 章</a> 和 <a href="leases.html">第 33 章</a>。使用 Python 3.10+ 的 JSON 和字典模拟快照、资料库与工具回执。你要复原昨天的输入，定位交接时丢失的字段，再决定哪些结果能进入报告。</p>
+<h2 id="s0">🟢 基础篇 · 快递单能帮你找回哪一个包裹</h2>
+<p>把资料库想成档案室。任务号相当于卷宗号，版本相当于哪次修订，沙箱编号相当于分配的阅览室。只说“去拿那份报告”，接班人很容易拿走最新版。复印一张交接单也不能保证旧资料还在，更不能证明今天仍有进入阅览室的权限。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>作用</th>
+<th>本章例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>上下文</td>
+<td>当前这一步做判断需要的信息</td>
+<td>本轮看哪两份材料、预计收到哪个工具结果</td>
+</tr>
+<tr>
+<td>快照 Snapshot</td>
+<td>在一个明确时点冻结交接所需的字段</td>
+<td>task=T、version=v1、box=lab-1</td>
+</tr>
+<tr>
+<td>检查点 Checkpoint</td>
+<td>能从中恢复工作的位置和状态</td>
+<td>本课只取其中的输入定位信息</td>
+</tr>
+<tr>
+<td>沙箱</td>
+<td>任务获得的受限执行环境</td>
+<td>只用一个编号模拟环境归属</td>
+</tr>
+<tr>
+<td>回执 Receipt</td>
+<td>工具声称执行了什么、结果是什么</td>
+<td>同一组定位字段外加 pages</td>
+</tr>
+</tbody>
+</table></div>
+<p>聊天记录里的“沿用刚才那份”依赖当时的语境，重启后未必找得到指代对象。程序要保存能精确定位资料的引用，供接手者从受控存储中取回所需内容。</p>
+<h2 id="s1">🔵 原理篇 · 恢复需要三份能对得上的证据</h2>
+<p>先分清谁有资格决定什么。当前调度记录决定现在准许处理的任务版本和环境。旧快照告诉你中断时正在做哪件事。工具回执说明它返回的数字属于哪次工作。如果三份记录全由同一份旧消息复制而来，就失去了独立核对的意义。</p>
+<pre data-label="文本"><code class="language-text">快照文本 → 解码 → 逐项对照当前任务 → 按任务和版本查旧输入
+                                      ↓
+交给下一步 ← 复算数值 ← 比对回执中的任务、版本、环境
+</code></pre>
+<p>先算一个反例。只按任务 T 取最新资料，读到 v2 的 12 + 13 = 25。按 (T, v1) 读取，才是 12 + 8 = 20。如果新版本恰好仍是 20，比如把两份改成 11 和 9，仅核对总数也发现不了版本变化。所以先比身份，再比内容。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>变化</th>
+<th>应停的位置</th>
+<th>恢复动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>快照没有 box</td>
+<td>解析完，尚未读资料</td>
+<td>从可信检查点还原分配记录</td>
+</tr>
+<tr>
+<td>当前授权切到 v2</td>
+<td>旧快照与任务不一致</td>
+<td>新版重新规划，旧结果保留待核对</td>
+</tr>
+<tr>
+<td>v1 引用存在但内容已清理</td>
+<td>查询资料库</td>
+<td>恢复归档或报告缺失</td>
+</tr>
+<tr>
+<td>工具在 lab-2 返回 20</td>
+<td>回执归属不同</td>
+<td>核对环境切换，拒绝直接沿用</td>
+</tr>
+</tbody>
+</table></div>
+<p>这里把版本当作不可修改的标签，资料库按约定保存两个正整数。若允许就地替换 v1 的内容，单有标签无法复原旧输入。</p>
+<section id="lab" data-lab="handoff"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>快照</span><span data-node="1"><i>2</i>取回</span><span data-node="2"><i>3</i>核验</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/handoff.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_handoff.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">(&#x27;verified&#x27;, 20)
+(&#x27;receipt box&#x27;, None)
+(&#x27;changed version&#x27;, None)
+</code></pre>
+<p>正常路径虽然也能看到 v2，仍取回 v1。第二行只改了回执的环境。第三行只改调度记录的版本。失败后第二个位置都为 None，调用者应根据状态暂停，不能把缺失值补成零。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–5 行 · 冻结交接单</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">pack</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-n">box</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">return</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">({</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">:</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-s2">&quot;box&quot;</span><span class="tok-p">:</span> <span class="tok-n">box</span><span class="tok-p">})</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　导入标准库 JSON 编解码工具。</li>
+<li><strong>4–5 行</strong>　把三项定位信息编码为字符串。之后修改外部字典不会自动改掉这段文字。</li>
+</ul>
+<h4>第 8–19 行 · 先验证旧计划是否仍适用</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="8"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">resume</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-p">,</span> <span class="tok-n">versions</span><span class="tok-p">,</span> <span class="tok-n">receipt</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-n">plan</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">loads</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">except</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">JSONDecodeError</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid snapshot&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid snapshot&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="15"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;box&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-nb">isinstance</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">),</span> <span class="tok-nb">str</span><span class="tok-p">)</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]:</span>
+</span></span><span data-line="17"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;missing &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">if</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">expected</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]:</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;changed &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span></code></pre>
+<ul>
+<li><strong>8 行</strong>　四个参数依次表示文本快照、可信调度记录、版本库和工具返回的字典。</li>
+<li><strong>9–12 行</strong>　解析损坏的 JSON 时明确返回失败状态。</li>
+<li><strong>13–14 行</strong>　合法 JSON 也可能是列表或空值。只接受对象。</li>
+<li><strong>15–17 行</strong>　逐个检查必需字段，缺失、非字符串或空串都按不可用处理，报出第一个字段名。</li>
+<li><strong>18–19 行</strong>　和当前调度记录逐项核对，防止给旧任务悄悄换版本。</li>
+</ul>
+<h4>第 20–29 行 · 沿引用取回输入，核验工具回执</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="20"><span>    <span class="tok-n">ref</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">],</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="21"><span>    <span class="tok-k">if</span> <span class="tok-n">ref</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">versions</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;missing input&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="23"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;box&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">if</span> <span class="tok-n">receipt</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]:</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;receipt &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="26"><span>    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">receipt</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">pages</span> <span class="tok-o">!=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">versions</span><span class="tok-p">[</span><span class="tok-n">ref</span><span class="tok-p">]):</span>
+</span></span><span data-line="28"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;bad result&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;verified&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span>
+</span></span></code></pre>
+<ul>
+<li><strong>20–22 行</strong>　用两个字符串组成的元组作字典键。缺失时没有回退到最新版本的路径。</li>
+<li><strong>23–25 行</strong>　回执逐项与快照比对。缺字段时 get 返回 None，也会被拒绝。</li>
+<li><strong>26–28 行</strong>　正整数资料由可信库提供。检查返回值确实为整数，再把指定版本的页数重新相加。</li>
+<li><strong>29 行</strong>　只有经过这些步骤才把结果交出去。</li>
+</ul>
+<h4>第 32–39 行 · 固定材料，改变一处交接</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="32"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="33"><span>    <span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-n">pack</span><span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;lab-1&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>    <span class="tok-n">active</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;box&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;lab-1&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="35"><span>    <span class="tok-n">files</span> <span class="tok-o">=</span> <span class="tok-p">{(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">):</span> <span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">):</span> <span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">)}</span>
+</span></span><span data-line="36"><span>    <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">)</span>
+</span></span><span data-line="37"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">files</span><span class="tok-p">,</span> <span class="tok-n">result</span><span class="tok-p">))</span>
+</span></span><span data-line="38"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">files</span><span class="tok-p">,</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-n">box</span><span class="tok-o">=</span><span class="tok-s2">&quot;lab-2&quot;</span><span class="tok-p">)))</span>
+</span></span><span data-line="39"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-o">=</span><span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">),</span> <span class="tok-n">files</span><span class="tok-p">,</span> <span class="tok-n">result</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>32–34 行</strong>　保存旧快照，同时单独准备当前调度记录。</li>
+<li><strong>35 行</strong>　同一任务保留两个版本，v2 放在后面。</li>
+<li><strong>36–37 行</strong>　组装并提交正确的 20 页回执。</li>
+<li><strong>38–39 行</strong>　用 dict 构造副本，分别替换工具环境和当前版本，原始快照保持不变。</li>
+</ul>
+<h3 id="project">项目练习 · 让交接单少一个字段</h3>
+<p>在根目录保存为 <code>restore.py</code>，运行 <code>python -B restore.py</code>。模拟一个旧导出器只保存了它认识的两项字段。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.handoff</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">pack</span><span class="tok-p">,</span> <span class="tok-n">resume</span>
+
+<span class="tok-n">current</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-o">=</span><span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-n">box</span><span class="tok-o">=</span><span class="tok-s2">&quot;room&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">store</span> <span class="tok-o">=</span> <span class="tok-p">{(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">):</span> <span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">):</span> <span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">)}</span>
+<span class="tok-n">reply</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">current</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">)</span>
+<span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-n">pack</span><span class="tok-p">(</span><span class="tok-o">**</span><span class="tok-n">current</span><span class="tok-p">)</span>
+<span class="tok-n">old</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">loads</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">)</span>
+<span class="tok-k">del</span> <span class="tok-n">old</span><span class="tok-p">[</span><span class="tok-s2">&quot;box&quot;</span><span class="tok-p">]</span>
+<span class="tok-k">for</span> <span class="tok-n">text</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">(</span><span class="tok-n">old</span><span class="tok-p">),</span> <span class="tok-n">raw</span><span class="tok-p">):</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-n">current</span><span class="tok-p">,</span> <span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-n">reply</span><span class="tok-p">))</span>
+</code></pre>
+<p>先看到 missing box，再看到 verified 和 20。<code>**current</code> 按名字把字典里的三项传给函数。恢复用的是先前保存的完整文本。若手头只有残缺副本，不能根据回执自报的环境反填审批信息。再从 store 删除 v1 条目，看看完整快照为什么也无法独立完成恢复。</p>
+<h2 id="s3">🟠 进阶篇 · 指定检查点与获取最新检查点</h2>
+<p>对照 <a href="https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L245-L263">LangGraph SQLite Saver 第 245–263 行</a>。先取得检查点命名空间。提供检查点 ID 时，查询同时限定会话、命名空间和该 ID。省略时走另一个分支，按检查点 ID 降序取一条。两种查询目的不同。这个 ID 标记运行状态，本课的 version 标记输入修订，生产系统常常两者都要存。</p>
+<p>执行 <code>python -B -m pdb labs/handoff.py</code>，在调试器中输入 <code>b 24</code>、<code>c</code>、<code>p (key, plan[key], receipt.get(key))</code>。首次对应 task。再用 <code>condition 1 key == &quot;box&quot;</code> 限制断点，连续两次输入 <code>c</code>，检查 <code>p (plan[key], receipt.get(key))</code>，会在第二份回执看到 lab-1 和 lab-2。用 <code>q</code> 退出。</p>
+<p>定位线上故障先查保存前的字段清单，再看解码后有哪些键，最后查回执归属。只记录字段名、受控编号和拒绝原因。若只看一条“上下文错误”，很难分辨导出器漏字段还是环境被重新分配。</p>
+<h2 id="s4">🔴 架构篇 · 保留引用会节省什么，又依赖什么</h2>
+<p>假设同一份 2 MiB 输入被 100 次检查点引用，每份引用记录占 200 字节。完整复制约需 200 MiB，复用一个不可变对象则约为 2 MiB 加 20,000 字节。估算忽略索引、压缩和冗余，资料每次都变时收益会下降。版本保留期限必须覆盖允许恢复的时间，同时服从用户删除和权限撤回要求。</p>
+<p>Harness 保存步骤位置与定位信息，工具层验证输出格式、时效和来源，基础设施核对真实分配关系。这里假设调用者已给出有效字典和可信资料。生产还需租户、尝试编号、工具操作、有效期与当前授权，环境迁移后应重新分配并生成新的受控交接。数值能复算不代表远端写入一定成功。</p>
+<p>升级快照格式前先回放新旧样本。遇到不认识的版本暂停派发，保留只读旧记录并切回兼容读取器。若上一步已向外部提交却没有回执，先查账，再考虑继续。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　快照、当前调度记录和工具回执各回答什么？</li>
+<li><strong>L2</strong>　v1 和 v2 总计均为 20，为什么仍要校验版本？</li>
+<li><strong>L3</strong>　删去 task、version、box 中的一项，分别验证诊断信息。</li>
+<li><strong>L4</strong>　旧快照正确，资料库只剩 v2，该怎样处理？</li>
+<li><strong>L5</strong>　把执行环境迁移到另一台机器，哪些内容可沿用，哪些必须重核？</li>
+</ul>
+<p><a href="handoff-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">pack</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-n">box</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-k">return</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">({</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-n">task</span><span class="tok-p">,</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">:</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-s2">&quot;box&quot;</span><span class="tok-p">:</span> <span class="tok-n">box</span><span class="tok-p">})</span>
+</span></span><span data-line="6"><span>
+</span></span><span data-line="7"><span>
+</span></span><span data-line="8"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">resume</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-p">,</span> <span class="tok-n">versions</span><span class="tok-p">,</span> <span class="tok-n">receipt</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>    <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="10"><span>        <span class="tok-n">plan</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">loads</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">except</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">JSONDecodeError</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid snapshot&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="13"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span><span class="tok-p">:</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;invalid snapshot&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="15"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;box&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="16"><span>        <span class="tok-k">if</span> <span class="tok-ow">not</span> <span class="tok-nb">isinstance</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">),</span> <span class="tok-nb">str</span><span class="tok-p">)</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]:</span>
+</span></span><span data-line="17"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;missing &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">if</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">expected</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]:</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;changed &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="20"><span>    <span class="tok-n">ref</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">],</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">])</span>
+</span></span><span data-line="21"><span>    <span class="tok-k">if</span> <span class="tok-n">ref</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">versions</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;missing input&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="23"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;box&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">if</span> <span class="tok-n">receipt</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-n">key</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]:</span>
+</span></span><span data-line="25"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;receipt &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="26"><span>    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">receipt</span><span class="tok-o">.</span><span class="tok-n">get</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="27"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">pages</span> <span class="tok-o">!=</span> <span class="tok-nb">sum</span><span class="tok-p">(</span><span class="tok-n">versions</span><span class="tok-p">[</span><span class="tok-n">ref</span><span class="tok-p">]):</span>
+</span></span><span data-line="28"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;bad result&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;verified&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span>
+</span></span><span data-line="30"><span>
+</span></span><span data-line="31"><span>
+</span></span><span data-line="32"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="33"><span>    <span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-n">pack</span><span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;lab-1&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="34"><span>    <span class="tok-n">active</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;box&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;lab-1&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="35"><span>    <span class="tok-n">files</span> <span class="tok-o">=</span> <span class="tok-p">{(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">):</span> <span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">):</span> <span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">)}</span>
+</span></span><span data-line="36"><span>    <span class="tok-n">result</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">)</span>
+</span></span><span data-line="37"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">files</span><span class="tok-p">,</span> <span class="tok-n">result</span><span class="tok-p">))</span>
+</span></span><span data-line="38"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">files</span><span class="tok-p">,</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">result</span><span class="tok-p">,</span> <span class="tok-n">box</span><span class="tok-o">=</span><span class="tok-s2">&quot;lab-2&quot;</span><span class="tok-p">)))</span>
+</span></span><span data-line="39"><span>    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-o">=</span><span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">),</span> <span class="tok-n">files</span><span class="tok-p">,</span> <span class="tok-n">result</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.handoff</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">pack</span><span class="tok-p">,</span> <span class="tok-n">resume</span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">HandoffTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-o">=</span><span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-n">box</span><span class="tok-o">=</span><span class="tok-s2">&quot;b&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">raw</span> <span class="tok-o">=</span> <span class="tok-n">pack</span><span class="tok-p">(</span><span class="tok-o">**</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">store</span> <span class="tok-o">=</span> <span class="tok-p">{(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">):</span> <span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">):</span> <span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">)}</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">reply</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_pinned</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">reply</span><span class="tok-p">),</span>
+</span></span><span data-line="15"><span>                         <span class="tok-p">(</span><span class="tok-s2">&quot;verified&quot;</span><span class="tok-p">,</span> <span class="tok-mi">20</span><span class="tok-p">))</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_lost</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>            <span class="tok-n">plan</span> <span class="tok-o">=</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-o">.</span><span class="tok-n">copy</span><span class="tok-p">()</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">del</span> <span class="tok-n">plan</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span>
+</span></span><span data-line="21"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">(</span><span class="tok-n">plan</span><span class="tok-p">),</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">reply</span><span class="tok-p">),</span>
+</span></span><span data-line="22"><span>                             <span class="tok-p">(</span><span class="tok-s2">&quot;missing &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="23"><span>
+</span></span><span data-line="24"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_invalid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">for</span> <span class="tok-n">text</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;[&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;null&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;[]&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">reply</span><span class="tok-p">),</span>
+</span></span><span data-line="27"><span>                             <span class="tok-p">(</span><span class="tok-s2">&quot;invalid snapshot&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="28"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-p">{},</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">reply</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;missing input&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="29"><span>
+</span></span><span data-line="30"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_scope</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">:</span>
+</span></span><span data-line="32"><span>            <span class="tok-n">changed</span> <span class="tok-o">=</span> <span class="tok-p">{</span><span class="tok-o">**</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-n">key</span><span class="tok-p">:</span> <span class="tok-s2">&quot;other&quot;</span><span class="tok-p">}</span>
+</span></span><span data-line="33"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">changed</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">reply</span><span class="tok-p">),</span>
+</span></span><span data-line="34"><span>                             <span class="tok-p">(</span><span class="tok-s2">&quot;changed &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="35"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">store</span><span class="tok-p">,</span> <span class="tok-n">changed</span><span class="tok-p">),</span>
+</span></span><span data-line="36"><span>                             <span class="tok-p">(</span><span class="tok-s2">&quot;receipt &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="37"><span>
+</span></span><span data-line="38"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_result</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="39"><span>        <span class="tok-k">for</span> <span class="tok-n">pages</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">,</span> <span class="tok-mi">25</span><span class="tok-p">):</span>
+</span></span><span data-line="40"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">resume</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">active</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">store</span><span class="tok-p">,</span>
+</span></span><span data-line="41"><span>                                    <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">reply</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">pages</span><span class="tok-p">)),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;bad result&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><a class="primary" href="access.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

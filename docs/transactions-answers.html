@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 08 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1 · 解释</a><a href="#s1">L2 · 推导</a><a href="#s2">L3 · 动手</a><a href="#s3">L4 · 排错</a><a href="#s4">L5 · 设计</a><a href="#s5">独立核对程序</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" aria-current=page>08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a></div></nav></aside>
+    <article><h1>第 08 章参考答案</h1>
+<h2 id="s0">L1 · 解释</h2>
+<p>主键约束表内编号唯一，事务把一组修改作为整体提交或撤回。两者要配合使用。</p>
+<h2 id="s1">L2 · 推导</h2>
+<p>从空库出发依次为 (0,0)、(1,1)、(1,1)。第三次复用已存在的内容。</p>
+<h2 id="s2">L3 · 动手</h2>
+<p>见下面的核对程序。检查冲突原因、旧值和两表行数。</p>
+<h2 id="s3">L4 · 排错</h2>
+<p>确认用的是同一文件和连接，观察事务状态、异常传播和提交结果。若使用内存库，关闭再开会得到新库。</p>
+<h2 id="s4">L5 · 设计</h2>
+<p>本地事务只能约束参与该事务的修改。先在本地可靠保存发送意图，再以稳定业务键调用外部接口，记录回执，对不确定效果执行核对。</p>
+<h2 id="s5">独立核对程序</h2>
+<p>把下面的代码保存为仓库根目录的 <code>check_transactions.py</code>，执行 <code>python -B check_transactions.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sqlite3</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">contextlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">closing</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.transactions</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">setup</span><span class="tok-p">,</span> <span class="tok-n">save</span><span class="tok-p">,</span> <span class="tok-n">counts</span>
+
+<span class="tok-k">with</span> <span class="tok-n">closing</span><span class="tok-p">(</span><span class="tok-n">sqlite3</span><span class="tok-o">.</span><span class="tok-n">connect</span><span class="tok-p">(</span><span class="tok-s2">&quot;:memory:&quot;</span><span class="tok-p">))</span> <span class="tok-k">as</span> <span class="tok-n">db</span><span class="tok-p">:</span>
+    <span class="tok-n">setup</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-mi">20</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;created&quot;</span>
+    <span class="tok-k">try</span><span class="tok-p">:</span>
+        <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-mi">25</span><span class="tok-p">)</span>
+    <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+        <span class="tok-k">assert</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-n">error</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;conflict&quot;</span>
+    <span class="tok-k">else</span><span class="tok-p">:</span>
+        <span class="tok-k">raise</span> <span class="tok-ne">AssertionError</span><span class="tok-p">(</span><span class="tok-s2">&quot;unexpected overwrite&quot;</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-n">db</span><span class="tok-o">.</span><span class="tok-n">execute</span><span class="tok-p">(</span><span class="tok-s2">&quot;SELECT pages FROM drafts WHERE task=?&quot;</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,))</span><span class="tok-o">.</span><span class="tok-n">fetchone</span><span class="tok-p">()</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-mi">20</span><span class="tok-p">,)</span>
+    <span class="tok-k">assert</span> <span class="tok-n">save</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-mi">20</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;reused&quot;</span>
+    <span class="tok-k">assert</span> <span class="tok-n">counts</span><span class="tok-p">(</span><span class="tok-n">db</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-mi">1</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;original kept&quot;</span><span class="tok-p">)</span>
+</code></pre>
+<p>应输出 original kept。检查旧值时查询特定编号，不能只凭总行数没变就判断内容未被改写。</p>
+<p><a href="transactions.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

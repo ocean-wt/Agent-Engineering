@@ -12,15 +12,15 @@
 <div id="results" hidden></div></search>
 <button class="theme" type="button" aria-label="切换明暗模式">◐</button>
 </div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">基础篇 · 从一条命令开始</a><a href="#s1">第一卷 · Agent Engine</a><a href="#s2">第二卷 · PA Platform 七个模块</a><a href="#s3">第三卷 · Agent Infra</a><a href="#s4">第四卷 · 综合产品</a>
-    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a></div></nav></aside>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a></div></nav></aside>
     <article><h1>知识地图与完整课程计划</h1>
-<p>下表每行是一章。目前 15 章可以点击阅读，其他 53 章仍在计划中。已上线章节配有逐行代码、独立题解与动手实验。参照栏含候选框架或规范，具体实现须在开课前重新调研。每章按“问题与术语 → 机制推导 → 动手实验 → 上游与故障 → 架构取舍 → 题目与独立题解”展开，验收列给出本章最小可观察行为。</p>
+<p>下表每行是一章。目前 21 章可以点击阅读，其他 47 章仍在计划中。已上线章节配有逐行代码、独立题解与动手实验。参照栏含候选框架或规范，具体实现须在开课前重新调研。每章按“问题与术语 → 机制推导 → 动手实验 → 上游与故障 → 架构取舍 → 题目与独立题解”展开，验收列给出本章最小可观察行为。</p>
 <pre data-label="文本"><code class="language-text">00–09 计算机基础 → 10–13 模型基础 → 14–30 引擎能力
           ↓                         ↓
      47–52 环境隔离       ←      31–46 平台契约
           └──────────→ 53–62 可靠性与性能 → 63–67 应用集成
 </code></pre>
-<p>第一次编程先读 00 → 01 → 02，接着读 03 → 04 → 05 学会版本管理、队列和并发。按 14 → 31 → 47 做报告助手。进阶练习可从 14 续读 15、16，从 31 续读 32、33，从 47 续读 48、49。系统学习时每卷内按编号推进。31 复用 18 的语义，39 复用 22–23 的记忆策略，55 只承担索引与缓存的执行，避免重复定义。</p>
+<p>第一次编程先读 00 → 01 → 02，接着读 03 → 04 → 05 学会版本管理、队列和并发。读 06 → 07 → 08，沿一条请求学习回执、字段校验与事务。按 14 → 31 → 47 做报告助手。进阶练习可从 14 续读 15–17，从 31 续读 32–34，从 47 续读 48–50。系统学习时每卷内按编号推进。31 复用 18 的语义，39 复用 22–23 的记忆策略，55 只承担索引与缓存的执行，避免重复定义。</p>
 <h2 id="s0">基础篇 · 从一条命令开始</h2>
 <div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
 <thead>
@@ -84,7 +84,7 @@
 </tr>
 <tr>
 <td>06</td>
-<td>网络与 API</td>
+<td><a href="http_api.html">网络与 API</a></td>
 <td>TCP/IP、HTTP、WebSocket、RPC</td>
 <td>记录本地响应与断连</td>
 <td>http.server</td>
@@ -92,7 +92,7 @@
 </tr>
 <tr>
 <td>07</td>
-<td>数据契约</td>
+<td><a href="contracts.html">数据契约</a></td>
 <td>JSON、YAML、Schema</td>
 <td>拒绝漏字段的请求</td>
 <td>jsonschema</td>
@@ -100,7 +100,7 @@
 </tr>
 <tr>
 <td>08</td>
-<td>数据库与事务</td>
+<td><a href="transactions.html">数据库与事务</a></td>
 <td>表、键、SQL、提交与回滚</td>
 <td>重复插入同一编号</td>
 <td>sqlite3</td>
@@ -187,7 +187,7 @@
 </tr>
 <tr>
 <td>17</td>
-<td>多 Agent 编排</td>
+<td><a href="team.html">多 Agent 编排</a></td>
 <td>分工、消息、汇合和冲突</td>
 <td>两人核对同一结论</td>
 <td>AutoGen</td>
@@ -338,7 +338,7 @@
 </tr>
 <tr>
 <td>34</td>
-<td>上下文与执行交接</td>
+<td><a href="handoff.html">上下文与执行交接</a></td>
 <td>快照、沙箱和工具结果交接</td>
 <td>复原输入版本</td>
 <td>LangGraph</td>
@@ -481,7 +481,7 @@
 </tr>
 <tr>
 <td>50</td>
-<td>文件系统和网络</td>
+<td><a href="access.html">文件系统和网络</a></td>
 <td>挂载、只读输入、出口控制</td>
 <td>整理可写面清单</td>
 <td>Docker</td>

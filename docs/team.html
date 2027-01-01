@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>17｜多 Agent 编排，收到两次同意，为什么还不能交稿？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 把发言权和交稿权分开</a><a href="#s1">🔵 原理篇 · 从一次重投推导汇合条件</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 谁负责选发言人，谁负责核对结果</a><a href="#s4">🔴 架构篇 · 什么时候值得多叫一个助手</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" aria-current=page>17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a></div></nav></aside>
+    <article><div class="eyebrow">实验 19　/　Multi-Agent　 ·　 CH.17</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 把发言权和交稿权分开</a><a href="#s1">🔵 原理篇 · 从一次重投推导汇合条件</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 谁负责选发言人，谁负责核对结果</a><a href="#s4">🔴 架构篇 · 什么时候值得多叫一个助手</a><a href="#s5">自测、面试与交付</a></details><h1>17｜多 Agent 编排，收到两次同意，为什么还不能交稿？</h1>
+<blockquote>
+<p>同一个人连点两次“同意”，能算两人复核吗？如果两个助手都直接保存，最后又会有几份报告？</p>
+</blockquote>
+<p>先读 <a href="planning.html">第 15 章</a> 的依赖关系和 <a href="scheduler.html">第 16 章</a> 的派发顺序。本章用 Python 3.10+ 标准库的两个确定性函数模拟两个角色。你会实现汇合规则，手动注入迟到、重复和冲突的消息。全程不调用模型，不提交真实报告。</p>
+<h2 id="s0">🟢 基础篇 · 把发言权和交稿权分开</h2>
+<p>想象校刊排版。小林负责加总每份材料的页数，小周按连续页码检查最后一页。两个人把意见写在纸条上，只有主编可以发出交稿指令。人能认笔迹，程序只看得到字段，因此要先约定谁发言、他查的是哪一版、他说的数字代表什么。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>名词</th>
+<th>在校刊里的含义</th>
+<th>放进程序的证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent</td>
+<td>有特定目标、能选择下一步的执行者</td>
+<td>本课用固定函数代替推理，只练合作协议</td>
+</tr>
+<tr>
+<td>消息 Message</td>
+<td>一张带署名的复核单</td>
+<td>角色、版本、页数</td>
+</tr>
+<tr>
+<td>编排 Orchestration</td>
+<td>规定分工、先后和结束条件</td>
+<td>协调函数读取一批消息，决定等待或交稿</td>
+</tr>
+<tr>
+<td>汇合 Join</td>
+<td>收齐指定的不同角色</td>
+<td>核对角色集合，重复纸条不增加人数</td>
+</tr>
+<tr>
+<td>提交者</td>
+<td>负责使结果真正生效的人</td>
+<td>本章只产生交给 editor 的指令</td>
+</tr>
+</tbody>
+</table></div>
+<p>拿 A 的 12 页和 B 的 8 页试算。加法员算 12 + 8 = 20。排版员假设从 1 编号，B 的起始页是 13，含首尾共 8 页，末页为 13 + 8 − 1 = 20。若有未编号的封面或跨卷重新编号，第二种口径会失效。开始合作前先写清这些前提。</p>
+<h2 id="s1">🔵 原理篇 · 从一次重投推导汇合条件</h2>
+<p>设允许发言的角色集合为 R = {sum, index}，同一版已接受的映射为 V。把角色当作字典的键，第一次发言占一个位置，同值重投保留原值。相同角色给出不同值时必须先保留冲突信号，直接覆盖会把证据抹掉。</p>
+<pre data-label="文本"><code class="language-text">输入一批消息 → 每条核对角色、版本、数值
+            → 同角色不同值 → conflict
+批次结束 → 缺角色 → wait
+         → 两个角色不一致 → conflict
+         → 一致 → ready → 一条 editor 指令
+</code></pre>
+<p>为什么最后才决定？依次收到 sum=20、index=20、sum=21。如果在第二条后提前返回，第三条永远不会被检查。这里假设一轮的输入有明确终点。真实消息流要定义截止时刻和轮次，关闭后迟到的意见进入复核队列。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>输入顺序</th>
+<th>不同角色数</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>sum、sum，各 20</td>
+<td>1</td>
+<td>等待，第二封可能只是重投</td>
+</tr>
+<tr>
+<td>index=21、sum=20</td>
+<td>2</td>
+<td>暂停，先核对计数口径</td>
+</tr>
+<tr>
+<td>index、sum、sum，各 20</td>
+<td>2</td>
+<td>只生成一条指令</td>
+</tr>
+</tbody>
+</table></div>
+<p>再想一层。两个角色从同一份抄错的输入算出 19，两票会一致。要检测共同来源的错误，第二人得拿独立原件核对。</p>
+<section id="lab" data-lab="team"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>分工</span><span data-node="1"><i>2</i>复核</span><span data-node="2"><i>3</i>交稿</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/team.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_team.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">(&#x27;wait&#x27;, [])
+(&#x27;conflict&#x27;, [])
+(&#x27;ready&#x27;, [(&#x27;editor&#x27;, &#x27;v1&#x27;, 20)])
+</code></pre>
+<p>每行左侧是本轮状态，右侧是待执行的交稿指令列表。最值得盯住的是前两行的空列表。即使给出了一个看似可信的页数，也没有发生交稿。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–8 行 · 固定一张纸条的格式</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Vote</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">role</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">version</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">pages</span><span class="tok-p">:</span> <span class="tok-nb">int</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　导入把字段声明变成数据类的装饰器。</li>
+<li><strong>4–5 行</strong>　<code>frozen=True</code> 限制实例创建后重新给字段赋值，方便回放同一批纸条。</li>
+<li><strong>6–8 行</strong>　依次存署名、材料版本和正整数页数。类型标注不会自动拒绝错误输入。</li>
+</ul>
+<h4>第 11–13 行 · 给同一份输入安排两种计算</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="11"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">reviewers</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>    <span class="tok-k">return</span> <span class="tok-p">[</span><span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-n">a</span> <span class="tok-o">+</span> <span class="tok-n">b</span><span class="tok-p">),</span>
+</span></span><span data-line="13"><span>            <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;index&quot;</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">+</span> <span class="tok-mi">1</span><span class="tok-p">)</span> <span class="tok-o">+</span> <span class="tok-n">b</span> <span class="tok-o">-</span> <span class="tok-mi">1</span><span class="tok-p">)]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>11 行</strong>　假定两段资料都含正整数页，没有插页。</li>
+<li><strong>12 行</strong>　第一名角色按数量相加。</li>
+<li><strong>13 行</strong>　第二名角色用起始页和长度反推末页。两条公式代数等价，故障注入要主动修改返回的消息。</li>
+</ul>
+<h4>第 16–25 行 · 每一步都有暂停条件</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="16"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">coordinate</span><span class="tok-p">(</span><span class="tok-n">messages</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>    <span class="tok-n">votes</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">for</span> <span class="tok-n">msg</span> <span class="tok-ow">in</span> <span class="tok-n">messages</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">if</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">role</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;index&quot;</span><span class="tok-p">)</span> <span class="tok-ow">or</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">version</span> <span class="tok-o">!=</span> <span class="tok-n">version</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;reject&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">pages</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;reject&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">if</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">role</span> <span class="tok-ow">in</span> <span class="tok-n">votes</span> <span class="tok-ow">and</span> <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">role</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">pages</span><span class="tok-p">:</span>
+</span></span><span data-line="24"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;conflict&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">role</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">pages</span>
+</span></span></code></pre>
+<ul>
+<li><strong>16–18 行</strong>　每次只处理传入的一批消息，用空字典开始。</li>
+<li><strong>19–20 行</strong>　陌生角色或版本过时，拒绝这一轮，不把它与新一轮混算。</li>
+<li><strong>21–22 行</strong>　要求严格正整数，避免 True 被当作 1。</li>
+<li><strong>23–24 行</strong>　发现相同署名改口立即停止，旧值仍在字典里。</li>
+<li><strong>25 行</strong>　新角色增添一格，同值重投仍占一格。</li>
+</ul>
+<h4>第 26–30 行 · 把一致意见交给唯一出口</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="26"><span>    <span class="tok-k">if</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">votes</span><span class="tok-p">)</span> <span class="tok-o">&lt;</span> <span class="tok-mi">2</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;wait&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="28"><span>    <span class="tok-k">if</span> <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-s2">&quot;index&quot;</span><span class="tok-p">]:</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;conflict&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">,</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;editor&quot;</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">])]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>26–27 行</strong>　角色白名单只有两位，所以字典不足两项就继续等。</li>
+<li><strong>28–29 行</strong>　两人都到齐后再比较数字，分歧不能靠最后一条覆盖。</li>
+<li><strong>30 行</strong>　只在这里构造一条包含提交者、版本和合计的指令。</li>
+</ul>
+<h4>第 33–37 行 · 把消息顺序打乱</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="33"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="34"><span>    <span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">right</span> <span class="tok-o">=</span> <span class="tok-n">reviewers</span><span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>    <span class="tok-k">for</span> <span class="tok-n">batch</span> <span class="tok-ow">in</span> <span class="tok-p">([</span><span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">left</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;index&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">21</span><span class="tok-p">)],</span>
+</span></span><span data-line="36"><span>                  <span class="tok-p">[</span><span class="tok-n">right</span><span class="tok-p">,</span> <span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">left</span><span class="tok-p">]):</span>
+</span></span><span data-line="37"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">coordinate</span><span class="tok-p">(</span><span class="tok-n">batch</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>33–34 行</strong>　生成两个角色的复核单，解包到两个变量。</li>
+<li><strong>35–36 行</strong>　依次安排重投、错误末页和逆序到达。</li>
+<li><strong>37 行</strong>　每次重新汇合，观察是否产生交稿指令。</li>
+</ul>
+<h3 id="project">项目练习 · 只多一封信，结果会改变吗</h3>
+<p>在根目录保存为 <code>review.py</code>，执行 <code>python -B review.py</code>。先手算第二轮从哪一步开始和第一轮不同。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.team</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Vote</span><span class="tok-p">,</span> <span class="tok-n">reviewers</span><span class="tok-p">,</span> <span class="tok-n">coordinate</span>
+
+<span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">reviewers</span><span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">)</span>
+<span class="tok-k">for</span> <span class="tok-n">last</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">,</span> <span class="tok-mi">24</span><span class="tok-p">)):</span>
+    <span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-n">orders</span> <span class="tok-o">=</span> <span class="tok-n">coordinate</span><span class="tok-p">([</span><span class="tok-n">b</span><span class="tok-p">,</span> <span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">last</span><span class="tok-p">],</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">)</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">state</span><span class="tok-p">,</span> <span class="tok-n">orders</span><span class="tok-p">)</span>
+    <span class="tok-k">assert</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">orders</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-p">(</span><span class="tok-mi">1</span> <span class="tok-k">if</span> <span class="tok-n">last</span> <span class="tok-o">==</span> <span class="tok-n">a</span> <span class="tok-k">else</span> <span class="tok-mi">0</span><span class="tok-p">)</span>
+</code></pre>
+<p>第一轮得到 25 页，第二轮最后一封改成 24，状态变成 conflict。再把 24 改成 25，只把 v2 的消息版本改为 v1，预期变成 reject。记录区别，一种要复查意见，一种要重新获取正确版本。</p>
+<h2 id="s3">🟠 进阶篇 · 谁负责选发言人，谁负责核对结果</h2>
+<p>阅读 <a href="https://github.com/microsoft/autogen/blob/8390985108cb1e3881f5f7297765758d8ad2540c/python/packages/autogen-agentchat/src/autogen_agentchat/teams/_group_chat/_round_robin_group_chat.py#L58-L82">AutoGen 轮转管理器第 58–82 行</a>。保存时记录消息线程、当前轮次与下一位的下标，恢复时还原它们。选择发言人时先取当前下标，再让下标加一并对人数取余。两人从 0 开始，连续三次依次选择 0、1、0。这个函数没有核对两人的结论，业务汇合需要另行定义。</p>
+<p>在终端运行 <code>python -B -m pdb labs/team.py</code>，进入调试器后输入 <code>b 26</code>、<code>c</code>、<code>p votes</code>。第一轮只有 sum。再输入 <code>c</code>、<code>p votes</code>，第二轮有两个不同数字。输入 <code>q</code> 退出。若第一轮意外交稿，检查是否错用消息条数判断齐全。若第二轮交稿，检查是否遗漏值比较。</p>
+<p>对 n 条消息和 r 个角色，字典查找平均为常数时间，一轮平均扫描成本随 n 线性增长，额外保留至多 r 个结果。线上可只传版本引用和摘要，降低重复大段上下文的成本，同时保存可复核的证据位置。</p>
+<h2 id="s4">🔴 架构篇 · 什么时候值得多叫一个助手</h2>
+<p>假设两个独立读取各耗 2 秒，复核汇合耗 0.2 秒，资源充足且无需排队。串行约 4.2 秒，并发约 2.2 秒。若每人各读相同的 3000 个输入 token，按调用计费且没有缓存，总输入约 6000 个 token。用两个角色处理简单加法通常不划算。对研究摘要，可以让一人提炼论点，另一人回原文独立找出处。</p>
+<p>协调器只给编辑端发送提交意图。跨轮重放仍会再生成一条，编辑端应按任务、版本与业务动作核对持久化回执，可参看 <a href="transactions.html">第 08 章</a>。本课不校验真实发送者身份，生产中角色来自受信通道。超过截止时间仍缺一人时转人工，记录缺谁和已用预算。若冲突集中在新版复核器，回退该版本并重放失败样本，交稿条件保持不变。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　同一人发两封信和两人各发一封，程序怎样区分？</li>
+<li><strong>L2</strong>　两人轮转四次后下一位是谁？若从下标 1 起步呢？</li>
+<li><strong>L3</strong>　把资料改为 9、6，反向交付并重发一封，验证只产生一个订单。</li>
+<li><strong>L4</strong>　两票一致却和原件不同，应该先追查什么？</li>
+<li><strong>L5</strong>　进程发出交稿请求后退出，重启应如何决定是否再发？</li>
+</ul>
+<p><a href="team-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">dataclasses</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">dataclass</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-nd">@dataclass</span><span class="tok-p">(</span><span class="tok-n">frozen</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">Vote</span><span class="tok-p">:</span>
+</span></span><span data-line="6"><span>    <span class="tok-n">role</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="7"><span>    <span class="tok-n">version</span><span class="tok-p">:</span> <span class="tok-nb">str</span>
+</span></span><span data-line="8"><span>    <span class="tok-n">pages</span><span class="tok-p">:</span> <span class="tok-nb">int</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>
+</span></span><span data-line="11"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">reviewers</span><span class="tok-p">(</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">b</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">):</span>
+</span></span><span data-line="12"><span>    <span class="tok-k">return</span> <span class="tok-p">[</span><span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-n">a</span> <span class="tok-o">+</span> <span class="tok-n">b</span><span class="tok-p">),</span>
+</span></span><span data-line="13"><span>            <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;index&quot;</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-p">(</span><span class="tok-n">a</span> <span class="tok-o">+</span> <span class="tok-mi">1</span><span class="tok-p">)</span> <span class="tok-o">+</span> <span class="tok-n">b</span> <span class="tok-o">-</span> <span class="tok-mi">1</span><span class="tok-p">)]</span>
+</span></span><span data-line="14"><span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">coordinate</span><span class="tok-p">(</span><span class="tok-n">messages</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>    <span class="tok-n">votes</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="18"><span>    <span class="tok-k">for</span> <span class="tok-n">msg</span> <span class="tok-ow">in</span> <span class="tok-n">messages</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>        <span class="tok-k">if</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">role</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;index&quot;</span><span class="tok-p">)</span> <span class="tok-ow">or</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">version</span> <span class="tok-o">!=</span> <span class="tok-n">version</span><span class="tok-p">:</span>
+</span></span><span data-line="20"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;reject&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">pages</span> <span class="tok-o">&lt;</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;reject&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">if</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">role</span> <span class="tok-ow">in</span> <span class="tok-n">votes</span> <span class="tok-ow">and</span> <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">role</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">pages</span><span class="tok-p">:</span>
+</span></span><span data-line="24"><span>            <span class="tok-k">return</span> <span class="tok-s2">&quot;conflict&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="25"><span>        <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">role</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">msg</span><span class="tok-o">.</span><span class="tok-n">pages</span>
+</span></span><span data-line="26"><span>    <span class="tok-k">if</span> <span class="tok-nb">len</span><span class="tok-p">(</span><span class="tok-n">votes</span><span class="tok-p">)</span> <span class="tok-o">&lt;</span> <span class="tok-mi">2</span><span class="tok-p">:</span>
+</span></span><span data-line="27"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;wait&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="28"><span>    <span class="tok-k">if</span> <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-s2">&quot;index&quot;</span><span class="tok-p">]:</span>
+</span></span><span data-line="29"><span>        <span class="tok-k">return</span> <span class="tok-s2">&quot;conflict&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]</span>
+</span></span><span data-line="30"><span>    <span class="tok-k">return</span> <span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">,</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;editor&quot;</span><span class="tok-p">,</span> <span class="tok-n">version</span><span class="tok-p">,</span> <span class="tok-n">votes</span><span class="tok-p">[</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">])]</span>
+</span></span><span data-line="31"><span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="34"><span>    <span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">right</span> <span class="tok-o">=</span> <span class="tok-n">reviewers</span><span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>    <span class="tok-k">for</span> <span class="tok-n">batch</span> <span class="tok-ow">in</span> <span class="tok-p">([</span><span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">left</span><span class="tok-p">],</span> <span class="tok-p">[</span><span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;index&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">21</span><span class="tok-p">)],</span>
+</span></span><span data-line="36"><span>                  <span class="tok-p">[</span><span class="tok-n">right</span><span class="tok-p">,</span> <span class="tok-n">left</span><span class="tok-p">,</span> <span class="tok-n">left</span><span class="tok-p">]):</span>
+</span></span><span data-line="37"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">coordinate</span><span class="tok-p">(</span><span class="tok-n">batch</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.team</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Vote</span><span class="tok-p">,</span> <span class="tok-n">coordinate</span><span class="tok-p">,</span> <span class="tok-n">reviewers</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">TeamTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">b</span> <span class="tok-o">=</span> <span class="tok-n">reviewers</span><span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">8</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="8"><span>
+</span></span><span data-line="9"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_one_editor</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="10"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">coordinate</span><span class="tok-p">([</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">b</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">b</span><span class="tok-p">],</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="11"><span>                         <span class="tok-p">(</span><span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">,</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;editor&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">20</span><span class="tok-p">)]))</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_missing</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">coordinate</span><span class="tok-p">([</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">a</span><span class="tok-p">],</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;wait&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]))</span>
+</span></span><span data-line="15"><span>
+</span></span><span data-line="16"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_conflict</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">for</span> <span class="tok-n">role</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;index&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>            <span class="tok-n">msg</span> <span class="tok-o">=</span> <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-n">role</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">21</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">coordinate</span><span class="tok-p">([</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">b</span><span class="tok-p">,</span> <span class="tok-n">msg</span><span class="tok-p">],</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;conflict&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]))</span>
+</span></span><span data-line="20"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">coordinate</span><span class="tok-p">([</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">a</span><span class="tok-p">,</span> <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;index&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">21</span><span class="tok-p">)],</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="21"><span>                         <span class="tok-p">(</span><span class="tok-s2">&quot;conflict&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]))</span>
+</span></span><span data-line="22"><span>
+</span></span><span data-line="23"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_reject</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="24"><span>        <span class="tok-k">for</span> <span class="tok-n">msg</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v0&quot;</span><span class="tok-p">,</span> <span class="tok-mi">20</span><span class="tok-p">),</span> <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;editor&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">20</span><span class="tok-p">),</span>
+</span></span><span data-line="25"><span>                    <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;index&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">),</span> <span class="tok-n">Vote</span><span class="tok-p">(</span><span class="tok-s2">&quot;sum&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">)):</span>
+</span></span><span data-line="26"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">coordinate</span><span class="tok-p">([</span><span class="tok-n">msg</span><span class="tok-p">],</span> <span class="tok-s2">&quot;v1&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;reject&quot;</span><span class="tok-p">,</span> <span class="tok-p">[]))</span>
+</span></span><span data-line="27"><span>
+</span></span><span data-line="28"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_changed_input</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="29"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">coordinate</span><span class="tok-p">(</span><span class="tok-n">reviewers</span><span class="tok-p">(</span><span class="tok-mi">12</span><span class="tok-p">,</span> <span class="tok-mi">13</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">),</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="30"><span>                         <span class="tok-p">(</span><span class="tok-s2">&quot;ready&quot;</span><span class="tok-p">,</span> <span class="tok-p">[(</span><span class="tok-s2">&quot;editor&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;v2&quot;</span><span class="tok-p">,</span> <span class="tok-mi">25</span><span class="tok-p">)]))</span>
+</span></span></code></pre>
+</details><a class="primary" href="handoff.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

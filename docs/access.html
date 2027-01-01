@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>50｜文件系统和网络，能生成预览，就必须能改原件吗？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 先列任务所需的最少动作</a><a href="#s1">🔵 原理篇 · 从结果倒推可写范围</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 沿着挂载对象看配置生效的位置</a><a href="#s4">🔴 架构篇 · 三张清单决定任务能接触什么</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" >07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" aria-current=page>50　文件系统和网络</a></div></nav></aside>
+    <article><div class="eyebrow">实验 21　/　Files & Network　 ·　 CH.50</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 先列任务所需的最少动作</a><a href="#s1">🔵 原理篇 · 从结果倒推可写范围</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 沿着挂载对象看配置生效的位置</a><a href="#s4">🔴 架构篇 · 三张清单决定任务能接触什么</a><a href="#s5">自测、面试与交付</a></details><h1>50｜文件系统和网络，能生成预览，就必须能改原件吗？</h1>
+<blockquote>
+<p>你把一份报告交给助手，只让它生成大写预览。它需要看到整个工作盘吗？能否把原件当成输出文件？需要访问互联网吗？</p>
+</blockquote>
+<p>先读 <a href="paths.html">第 01 章</a> 和 <a href="sandbox.html">第 47 章</a>。使用 Python 3.10+ 标准库，在临时目录真实读写虚构文件。网络请求只作为待判断的动作出现，不会建立连接。这个实验展示受信程序内的权限决策，不能用来运行不可信代码。</p>
+<h2 id="s0">🟢 基础篇 · 先列任务所需的最少动作</h2>
+<p>想象去档案室复印资料。管理员把原件放在阅读桌上，交给你一个空文件夹装复印件。拿到文件夹不代表可以涂改原件，把复印件带出档案室也需要单独许可。计算机里还要考虑同一个进程能用哪些接口，桌上的标签本身挡不住写入。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>术语</th>
+<th>实际含义</th>
+<th>怎样应用在预览任务里</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文件系统</td>
+<td>按名字组织文件和目录，提供读写等操作</td>
+<td>把原件和预览分开存放</td>
+</tr>
+<tr>
+<td>挂载 Mount</td>
+<td>让某个存储来源在执行环境的指定位置可见</td>
+<td>把输入资料放在固定位置供程序读取</td>
+</tr>
+<tr>
+<td>只读 ro</td>
+<td>不允许通过对应挂载修改内容</td>
+<td>输入可读但不能覆盖</td>
+</tr>
+<tr>
+<td>可写 rw</td>
+<td>挂载允许写，还要满足进程的文件权限</td>
+<td>仅给专用输出区需要的权限</td>
+</tr>
+<tr>
+<td>网络出口 Egress</td>
+<td>从执行环境主动向外发起的通信</td>
+<td>本地转大写不需要任何外部目标</td>
+</tr>
+</tbody>
+</table></div>
+<p>一个动作有两个维度。单写“允许写”漏掉了目标，单写“可以用原件”漏掉了操作。先在纸上把动作和目标配成一对，再交给程序判断。</p>
+<h2 id="s1">🔵 原理篇 · 从结果倒推可写范围</h2>
+<p>目标是让 <code>pages=20</code> 变成 <code>PAGES=20</code>，同时让原件不变。产生预览需要读输入、在内存转换、写输出。内存转换不需要额外文件。没有一步需要连接外部服务。由此得到允许集合，遇到未列出的组合就停止。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>逻辑资源</th>
+<th>读</th>
+<th>写</th>
+<th>连接</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>input</td>
+<td>允许</td>
+<td>拒绝</td>
+<td>拒绝</td>
+</tr>
+<tr>
+<td>preview</td>
+<td>不向任务开放</td>
+<td>允许</td>
+<td>拒绝</td>
+</tr>
+<tr>
+<td>web</td>
+<td>拒绝</td>
+<td>拒绝</td>
+<td>拒绝</td>
+</tr>
+</tbody>
+</table></div>
+<p>上表针对任务接口。测试程序作为观察者，结束时还要读回两份文件，才能验证原件未变。一个进程同时扮演两者只是为了演示，操作系统看到的仍是同一个进程。</p>
+<pre data-label="文本"><code class="language-text">收到动作 → 检查动作与目标 → 不在表中 → 拒绝并停止后续步骤
+                        → 读输入 → 得到文字
+                        → 写预览 → 检查已有文字 → 输出或报告缺少输入
+</code></pre>
+<p>两个看似相同的失败需要不同的修复。先写预览会得到 missing input，因为调用顺序错误。先读再写原件会得到 denied，因为目标超出了范围。给前一种错误扩大权限解决不了依赖缺失。</p>
+<section id="lab" data-lab="access"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>申请</span><span data-node="1"><i>2</i>判断</span><span data-node="2"><i>3</i>执行</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/access.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_access.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">([&#x27;read&#x27;, &#x27;written&#x27;], &#x27;pages=20&#x27;, &#x27;PAGES=20&#x27;)
+([&#x27;read&#x27;, &#x27;denied&#x27;], &#x27;pages=20&#x27;, None)
+([&#x27;read&#x27;, &#x27;denied&#x27;], &#x27;pages=20&#x27;, None)
+</code></pre>
+<p>每行依次为动作记录、原件内容和预览内容。第二、三行的输出相同，分别对应覆盖请求和联网请求。排查时需要结合原始动作类型。返回的字符串在目录退出前读出，临时文件随后回收。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–5 行 · 先列出两项允许动作</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-n">ALLOWED</span> <span class="tok-o">=</span> <span class="tok-p">{(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">)}</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1–2 行</strong>　用 Path 操作本地路径，用 TemporaryDirectory 管理一次练习的目录。</li>
+<li><strong>5 行</strong>　花括号定义集合，每个圆括号里是一对字符串。核对时整对匹配。</li>
+</ul>
+<h4>第 8–16 行 · 把受信准备工作和任务动作分开</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="8"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">run</span><span class="tok-p">(</span><span class="tok-n">steps</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">source</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;report.txt&quot;</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">output</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;preview.txt&quot;</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">source</span><span class="tok-o">.</span><span class="tok-n">write_text</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">,</span> <span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-kc">None</span>
+</span></span><span data-line="16"><span>        <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span></code></pre>
+<ul>
+<li><strong>8 行</strong>　接受由动作和逻辑名称组成的有序列表。</li>
+<li><strong>9–11 行</strong>　在当前目录的 .local/tmp 下创建独立子目录，离开 with 时回收。</li>
+<li><strong>12–14 行</strong>　两个真实路径由程序指定。准备阶段写入虚构原件，调用者不提供实际路径。</li>
+<li><strong>15–16 行</strong>　用 None 表示还没有读取，空列表保存执行证据。</li>
+</ul>
+<h4>第 17–29 行 · 先判断允许范围，再看依赖</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="17"><span>        <span class="tok-k">for</span> <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">target</span> <span class="tok-ow">in</span> <span class="tok-n">steps</span><span class="tok-p">:</span>
+</span></span><span data-line="18"><span>            <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">target</span><span class="tok-p">)</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">ALLOWED</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>                <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>                <span class="tok-k">break</span>
+</span></span><span data-line="21"><span>            <span class="tok-k">if</span> <span class="tok-n">action</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>                <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-n">source</span><span class="tok-o">.</span><span class="tok-n">read_text</span><span class="tok-p">(</span><span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>                <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>            <span class="tok-k">elif</span> <span class="tok-n">text</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>                <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;missing input&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>                <span class="tok-k">break</span>
+</span></span><span data-line="27"><span>            <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>                <span class="tok-n">output</span><span class="tok-o">.</span><span class="tok-n">write_text</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-p">(),</span> <span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>                <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;written&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>17 行</strong>　逐项解包得到动作和目标。</li>
+<li><strong>18–20 行</strong>　遇到未列出的组合就记录拒绝，break 结束循环，后续动作不会执行。</li>
+<li><strong>21–23 行</strong>　允许集合中只有一项读取动作，按 UTF-8 读出输入后记录成功。</li>
+<li><strong>24–26 行</strong>　剩下的允许动作只有写预览。还没读到资料就停止。</li>
+<li><strong>27–29 行</strong>　把内存里的英文转为大写，写进固定输出文件，写完才追加事件。如果以后增加其他动作，需要同时改派发分支。</li>
+</ul>
+<h4>第 30–31 行 · 读回证据</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="30"><span>        <span class="tok-n">preview</span> <span class="tok-o">=</span> <span class="tok-n">output</span><span class="tok-o">.</span><span class="tok-n">read_text</span><span class="tok-p">(</span><span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span> <span class="tok-k">if</span> <span class="tok-n">output</span><span class="tok-o">.</span><span class="tok-n">exists</span><span class="tok-p">()</span> <span class="tok-k">else</span> <span class="tok-kc">None</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">return</span> <span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">source</span><span class="tok-o">.</span><span class="tok-n">read_text</span><span class="tok-p">(</span><span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">),</span> <span class="tok-n">preview</span>
+</span></span></code></pre>
+<ul>
+<li><strong>30 行</strong>　输出文件实际存在才读它，避免把失败伪装成空白预览。</li>
+<li><strong>31 行</strong>　返回前再读原件，核对它没有被覆盖。离开目录后返回值仍可检查。</li>
+</ul>
+<h4>第 34–37 行 · 只替换第二步</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="34"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="35"><span>    <span class="tok-n">read</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">for</span> <span class="tok-n">step</span> <span class="tok-ow">in</span> <span class="tok-p">((</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;connect&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;web&quot;</span><span class="tok-p">)):</span>
+</span></span><span data-line="37"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">([</span><span class="tok-n">read</span><span class="tok-p">,</span> <span class="tok-n">step</span><span class="tok-p">]))</span>
+</span></span></code></pre>
+<ul>
+<li><strong>34–35 行</strong>　固定第一步为读取原件。</li>
+<li><strong>36–37 行</strong>　依次测试写预览、写原件和联网。每次调用都会获得新目录。</li>
+</ul>
+<h3 id="project">项目练习 · 把拒绝操作放在写入前后</h3>
+<p>保存为 <code>check_order.py</code>，执行 <code>python -B check_order.py</code>。先预测两个结果的最后一项是否相同。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.access</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">run</span>
+
+<span class="tok-n">read</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">write</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">web</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;connect&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;web&quot;</span><span class="tok-p">)</span>
+<span class="tok-n">before</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">([</span><span class="tok-n">read</span><span class="tok-p">,</span> <span class="tok-n">web</span><span class="tok-p">,</span> <span class="tok-n">write</span><span class="tok-p">])</span>
+<span class="tok-n">after</span> <span class="tok-o">=</span> <span class="tok-n">run</span><span class="tok-p">([</span><span class="tok-n">read</span><span class="tok-p">,</span> <span class="tok-n">write</span><span class="tok-p">,</span> <span class="tok-n">web</span><span class="tok-p">])</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">before</span><span class="tok-p">,</span> <span class="tok-n">after</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">before</span><span class="tok-p">[</span><span class="tok-mi">2</span><span class="tok-p">]</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span>
+<span class="tok-k">assert</span> <span class="tok-n">after</span><span class="tok-p">[</span><span class="tok-mi">2</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;PAGES=20&quot;</span>
+<span class="tok-k">assert</span> <span class="tok-n">before</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-n">after</span><span class="tok-p">[</span><span class="tok-mi">1</span><span class="tok-p">]</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;pages=20&quot;</span>
+</code></pre>
+<p>两次都收到拒绝，第二次却留下已写入的证据。停止只影响未来的步骤。返回时临时目录会回收，若之前已经把文件交给别人，删除本地目录也收不回来。要求整轮成功才能交付时，先在私有暂存区生成，再由独立交付步骤检查整轮状态。</p>
+<h2 id="s3">🟠 进阶篇 · 沿着挂载对象看配置生效的位置</h2>
+<p>读 <a href="https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/types/services.py#L254-L275">Docker Python SDK 的 Mount 第 254–275 行</a>。先保存 Target 与 Source，接着核对挂载类型，再把 read_only 写入 ReadOnly。bind 类型还会检查是否混用了其他挂载类型的选项。此时只是构造交给运行时的配置，无法据此推断某个已启动进程实际能写哪里。</p>
+<p>运行 <code>python -B -m pdb labs/access.py</code>，输入 <code>b 19</code>、<code>c</code>、<code>p (action, target)</code>、<code>p output.exists()</code>。第一处拒绝是写 input，输出应为 False。再输入 <code>c</code> 和 <code>p (action, target)</code>，会看到连接 web。用 <code>q</code> 退出。两个拒绝输出一样，断点能补上缺少的动作信息。</p>
+<p>若程序连预览都写不出来，先区分 denied、missing input 和文件系统抛出的异常，再由环境维护者核对实际目标目录、挂载模式、运行身份、空间与配额。错误日志只保留必要的资源标识和原因。</p>
+<h2 id="s4">🔴 架构篇 · 三张清单决定任务能接触什么</h2>
+<p>部署前分别列出可读输入、可写输出与允许的外部目标。只挂载当前任务所需的只读输入，输出和临时缓存按任务分配。运行时还要约束进程权限、磁盘配额和网络。即使文件全部只读，程序仍可能读取内容再发送出去，因此出口策略要独立执行。纯预览任务默认关闭外部通信，需要在线转换时单独审批目标和允许发送的数据。</p>
+<p>假设每个并发任务保留 8 MiB 输入副本、12 MiB 输出、4 MiB 临时文件，20 项同时达到上限，需要 20 × 24 = 480 MiB。另留 25% 余量得到 600 MiB，尚未计日志、镜像层和清理失败的残留。共享只读输入可以省空间，但必须先证明用户之间的可见范围正确。</p>
+<p>变更挂载或网络策略后，先用虚构数据验证允许读、允许写、禁止修改原件和禁止外联四条路径。出现意外放行时暂停新任务，撤回该配置，恢复已验证的限制并核查已产生的输出。本课没有创建容器、修改主机权限或测试真实网络隔离。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　能读取原件为什么不意味着能修改？逻辑名称由谁映射为路径？</li>
+<li><strong>L2</strong>　20 个任务各占 24 MiB，为原估算增加四分之一要准备多少？</li>
+<li><strong>L3</strong>　只发写预览请求，再补上读取，验证两次状态不同。</li>
+<li><strong>L4</strong>　为什么事件以 denied 结束，仍可能看到预览内容？</li>
+<li><strong>L5</strong>　要接入在线翻译，你会怎样调整文件和网络权限？</li>
+</ul>
+<p><a href="access-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">pathlib</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Path</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">tempfile</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">TemporaryDirectory</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-n">ALLOWED</span> <span class="tok-o">=</span> <span class="tok-p">{(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">)}</span>
+</span></span><span data-line="6"><span>
+</span></span><span data-line="7"><span>
+</span></span><span data-line="8"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">run</span><span class="tok-p">(</span><span class="tok-n">steps</span><span class="tok-p">):</span>
+</span></span><span data-line="9"><span>    <span class="tok-n">root</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-s2">&quot;.local/tmp&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="10"><span>    <span class="tok-n">root</span><span class="tok-o">.</span><span class="tok-n">mkdir</span><span class="tok-p">(</span><span class="tok-n">parents</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-n">exist_ok</span><span class="tok-o">=</span><span class="tok-kc">True</span><span class="tok-p">)</span>
+</span></span><span data-line="11"><span>    <span class="tok-k">with</span> <span class="tok-n">TemporaryDirectory</span><span class="tok-p">(</span><span class="tok-nb">dir</span><span class="tok-o">=</span><span class="tok-n">root</span><span class="tok-p">)</span> <span class="tok-k">as</span> <span class="tok-n">folder</span><span class="tok-p">:</span>
+</span></span><span data-line="12"><span>        <span class="tok-n">source</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;report.txt&quot;</span>
+</span></span><span data-line="13"><span>        <span class="tok-n">output</span> <span class="tok-o">=</span> <span class="tok-n">Path</span><span class="tok-p">(</span><span class="tok-n">folder</span><span class="tok-p">)</span> <span class="tok-o">/</span> <span class="tok-s2">&quot;preview.txt&quot;</span>
+</span></span><span data-line="14"><span>        <span class="tok-n">source</span><span class="tok-o">.</span><span class="tok-n">write_text</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">,</span> <span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>        <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-kc">None</span>
+</span></span><span data-line="16"><span>        <span class="tok-n">events</span> <span class="tok-o">=</span> <span class="tok-p">[]</span>
+</span></span><span data-line="17"><span>        <span class="tok-k">for</span> <span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">target</span> <span class="tok-ow">in</span> <span class="tok-n">steps</span><span class="tok-p">:</span>
+</span></span><span data-line="18"><span>            <span class="tok-k">if</span> <span class="tok-p">(</span><span class="tok-n">action</span><span class="tok-p">,</span> <span class="tok-n">target</span><span class="tok-p">)</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">ALLOWED</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>                <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>                <span class="tok-k">break</span>
+</span></span><span data-line="21"><span>            <span class="tok-k">if</span> <span class="tok-n">action</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;read&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="22"><span>                <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-n">source</span><span class="tok-o">.</span><span class="tok-n">read_text</span><span class="tok-p">(</span><span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="23"><span>                <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>            <span class="tok-k">elif</span> <span class="tok-n">text</span> <span class="tok-ow">is</span> <span class="tok-kc">None</span><span class="tok-p">:</span>
+</span></span><span data-line="25"><span>                <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;missing input&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>                <span class="tok-k">break</span>
+</span></span><span data-line="27"><span>            <span class="tok-k">else</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>                <span class="tok-n">output</span><span class="tok-o">.</span><span class="tok-n">write_text</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-o">.</span><span class="tok-n">upper</span><span class="tok-p">(),</span> <span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>                <span class="tok-n">events</span><span class="tok-o">.</span><span class="tok-n">append</span><span class="tok-p">(</span><span class="tok-s2">&quot;written&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="30"><span>        <span class="tok-n">preview</span> <span class="tok-o">=</span> <span class="tok-n">output</span><span class="tok-o">.</span><span class="tok-n">read_text</span><span class="tok-p">(</span><span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">)</span> <span class="tok-k">if</span> <span class="tok-n">output</span><span class="tok-o">.</span><span class="tok-n">exists</span><span class="tok-p">()</span> <span class="tok-k">else</span> <span class="tok-kc">None</span>
+</span></span><span data-line="31"><span>        <span class="tok-k">return</span> <span class="tok-n">events</span><span class="tok-p">,</span> <span class="tok-n">source</span><span class="tok-o">.</span><span class="tok-n">read_text</span><span class="tok-p">(</span><span class="tok-n">encoding</span><span class="tok-o">=</span><span class="tok-s2">&quot;utf8&quot;</span><span class="tok-p">),</span> <span class="tok-n">preview</span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span>
+</span></span><span data-line="34"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="35"><span>    <span class="tok-n">read</span> <span class="tok-o">=</span> <span class="tok-p">(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="36"><span>    <span class="tok-k">for</span> <span class="tok-n">step</span> <span class="tok-ow">in</span> <span class="tok-p">((</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;connect&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;web&quot;</span><span class="tok-p">)):</span>
+</span></span><span data-line="37"><span>        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">([</span><span class="tok-n">read</span><span class="tok-p">,</span> <span class="tok-n">step</span><span class="tok-p">]))</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="2"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.access</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">run</span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">AccessTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_preview</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">([(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">)]),</span>
+</span></span><span data-line="8"><span>                         <span class="tok-p">([</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;written&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;PAGES=20&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_no_overwrite</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">([(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">)]),</span> <span class="tok-p">([</span><span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_no_network</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">([(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;connect&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;web&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">)]),</span>
+</span></span><span data-line="15"><span>                         <span class="tok-p">([</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="16"><span>
+</span></span><span data-line="17"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_unknown</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">for</span> <span class="tok-n">step</span> <span class="tok-ow">in</span> <span class="tok-p">((</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;other&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;delete&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;other&quot;</span><span class="tok-p">)):</span>
+</span></span><span data-line="19"><span>            <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">([</span><span class="tok-n">step</span><span class="tok-p">]),</span> <span class="tok-p">([</span><span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="20"><span>
+</span></span><span data-line="21"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_new_run</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>        <span class="tok-n">run</span><span class="tok-p">([(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">)])</span>
+</span></span><span data-line="23"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">([(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">)]),</span> <span class="tok-p">([</span><span class="tok-s2">&quot;missing input&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">))</span>
+</span></span><span data-line="24"><span>
+</span></span><span data-line="25"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_prior_write_visible</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">run</span><span class="tok-p">([(</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;input&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;write&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;preview&quot;</span><span class="tok-p">),</span> <span class="tok-p">(</span><span class="tok-s2">&quot;connect&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;web&quot;</span><span class="tok-p">)]),</span>
+</span></span><span data-line="27"><span>                         <span class="tok-p">([</span><span class="tok-s2">&quot;read&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;written&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;denied&quot;</span><span class="tok-p">],</span> <span class="tok-s2">&quot;pages=20&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;PAGES=20&quot;</span><span class="tok-p">))</span>
+</span></span></code></pre>
+</details><a class="primary" href="map.html">课程总览 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

@@ -53,3 +53,16 @@
 | 第 04、05、16 章如何观察排队和并发 | 比较 [MRQ](https://github.com/pricingassistant/mrq) 和标准库。单机实验复用 CPython 3.12.7 的 [deque](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Modules/_collectionsmodule.c#L259-L291)、[asyncio](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/asyncio/tasks.py#L653-L667) 和 heapq，省去外部队列服务 | 真实运行去重与协程取消。参照[优先队列](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/asyncio/queues.py#L218-L231)，用虚拟时间比较两种调度策略 |
 | 第 33 章租约能保证什么 | [client-go v0.32.0](https://github.com/kubernetes/client-go/blob/0d554618e21a4605cafd4264a685b916d2c024e9/tools/leaderelection/leaderelection.go#L17-L27) 说明了选主与阻止旧持有者写入之间的差距 | 静态阅读选主实现，在单进程模型里增加代次检查。未启动 Kubernetes 或并发数据库事务 |
 | 第 49 章如何定位输入目标 | [Appium](https://github.com/appium/appium) 的 [Python 客户端](https://github.com/appium/python-client/blob/cb98fffbdaf1cd987df2dc7077323cffe59d7b56/appium/webdriver/extensions/context.py#L23-L62) 提供上下文读写接口 | 静态阅读接口，用虚构界面快照额外核对窗口、焦点和确认。没有连接手机或向桌面发送按键 |
+
+## Phase 5 第三批 · 请求、回执与执行边界
+
+在 GitHub 检索了 HTTPX、python-jsonschema、SQLite、AutoGen、LangGraph 和 Docker SDK。选择能让初学者看到每一步状态变化的接口。正文链接固定到本次跟读的源码提交，库的本机执行版本与阅读版本分别记录。
+
+| 章节 | 复用与源码入口 | 验证范围 |
+| --- | --- | --- |
+| 06 | [HTTPX](https://github.com/encode/httpx) 支持同步和异步客户端。为了直接看到空响应行怎样变成异常，本课用 [CPython 3.12.7 的 http.client](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Lib/http/client.py#L291-L307) 和 http.server | 本机回环地址实际发送 POST，观察登记前后断开和读取超时。保存动作只写内存 |
+| 07 | [python-jsonschema 的 properties 和 required](https://github.com/python-jsonschema/jsonschema/blob/78968204376ecb3a0bf2fc42d08aecfd275729e0/jsonschema/_keywords.py#L302-L321) 分别处理已有属性和缺失字段。基础实验保留显式检查，演示重复键和业务归属 | 标准库实验外，用 PyYAML 6.0.3、jsonschema 4.23.0 对照类型和结构。源码阅读固定在链接所示提交 |
+| 08 | 复用 [SQLite](https://github.com/sqlite/sqlite) 和 Python 标准库，跟读 [连接退出的提交与回滚分支](https://github.com/python/cpython/blob/0b05ead877f909b7efe712db758012d9dbece7ce/Modules/_sqlite/connection.c#L2325-L2355) | 内存库注入异常、约束冲突，临时文件库关闭后重新打开 |
+| 17 | [AutoGen 的轮转管理器](https://github.com/microsoft/autogen/blob/8390985108cb1e3881f5f7297765758d8ad2540c/python/packages/autogen-agentchat/src/autogen_agentchat/teams/_group_chat/_round_robin_group_chat.py#L58-L82) 保存下一位发言人的下标。业务复核还要检查说话者、版本和分歧 | 固定函数模拟角色，仅生成提交意图，不调用模型 |
+| 34 | [LangGraph 的 SQLite 检查点查询](https://github.com/langchain-ai/langgraph/blob/72319860b86fce92239489bb278d7f775cb6d9af/libs/checkpoint-sqlite/langgraph/checkpoint/sqlite/__init__.py#L245-L263) 区分指定 ID 与获取最新记录 | 用 JSON 和字典重建输入引用、比对工具回执，未启动 LangGraph 服务 |
+| 50 | [Docker SDK 的 Mount](https://github.com/docker/docker-py/blob/5eb575b01de0dee1e72294b4f70e02056eef331c/docker/types/services.py#L254-L275) 分别声明来源、目标、类型和只读属性 | 临时文件真实读写，受信函数判断动作。没有部署挂载、容器或真实网络出口规则 |

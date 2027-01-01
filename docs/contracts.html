@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>07｜数据契约，同样是 20，为什么有一份要退回？ · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#lab">交互实验</a><a href="#walk">逐行讲解</a><a href="#project">项目练习</a><a href="#code">完整程序</a><a href="#test">自动测试</a><a href="#s0">🟢 基础篇 · 从快递单认识 JSON、YAML 和 Schema</a><a href="#s1">🔵 原理篇 · 把“看着没问题”拆成一组可验证的条件</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 对照成熟校验器再检查一遍</a><a href="#s4">🔴 架构篇 · 严格拒绝还是允许新字段</a><a href="#s5">自测、面试与交付</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" aria-current=page>07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a></div></nav></aside>
+    <article><div class="eyebrow">实验 08　/　Data Contract　 ·　 CH.07</div><details class="mobile-toc"><summary>本章目录</summary><a href="#s0">🟢 基础篇 · 从快递单认识 JSON、YAML 和 Schema</a><a href="#s1">🔵 原理篇 · 把“看着没问题”拆成一组可验证的条件</a><a href="#s2">🟡 实践篇 · 先预测，再从仓库根目录运行</a><a href="#s3">🟠 进阶篇 · 对照成熟校验器再检查一遍</a><a href="#s4">🔴 架构篇 · 严格拒绝还是允许新字段</a><a href="#s5">自测、面试与交付</a></details><h1>07｜数据契约，同样是 20，为什么有一份要退回？</h1>
+<blockquote>
+<p>报告工具有时返回数字 20，有时返回文字 &quot;20&quot;，还有一次把另一项任务的 20 发给你。三份都能显示在界面上，哪一份可以拿去计算？</p>
+</blockquote>
+<p>先读 <a href="records.html">第 02 章</a> 和 <a href="http_api.html">第 06 章</a>。基础实验只需要 Python 3.10+。学完后你能把一条接收规则写成代码，指出拒绝发生在语法、字段还是业务归属这一步。</p>
+<h2 id="s0">🟢 基础篇 · 从快递单认识 JSON、YAML 和 Schema</h2>
+<p>寄件人和收件人需要约定表格。哪些栏必须填，几件货要填数字，订单号必须对应这次托运。数据契约就是双方对结构、含义和出错处理的约定。人可以猜“二十”指件数还是重量，程序不应该在没有约定时猜测单位。</p>
+<p>下面的 JSON 表示一个对象。花括号包住一组键值，键用双引号括起来，逗号分隔各项。数字没有引号，文本有引号。JSON 还可以表示数组、布尔值和空值。</p>
+<pre data-label="JSON"><code class="language-json"><span class="tok-p">{</span><span class="tok-nt">&quot;version&quot;</span><span class="tok-p">:</span><span class="tok-w"> </span><span class="tok-mi">1</span><span class="tok-p">,</span><span class="tok-w"> </span><span class="tok-nt">&quot;task&quot;</span><span class="tok-p">:</span><span class="tok-w"> </span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span><span class="tok-w"> </span><span class="tok-nt">&quot;pages&quot;</span><span class="tok-p">:</span><span class="tok-w"> </span><span class="tok-mi">20</span><span class="tok-p">}</span>
+</code></pre>
+<p>同一组数据也可以写成 YAML。它常用于人维护的配置，用换行分隔条目，用缩进表达层级。看起来像数字的标识符应显式加引号，比如 &quot;001&quot;。不同解析器和规范版本对某些未加引号的标量可能有不同解释。</p>
+<pre data-label="YAML"><code class="language-yaml"><span class="tok-nt">version</span><span class="tok-p">:</span><span class="tok-w"> </span><span class="tok-l tok-l-Scalar tok-l-Scalar-Plain">1</span>
+<span class="tok-nt">task</span><span class="tok-p">:</span><span class="tok-w"> </span><span class="tok-s">&quot;T&quot;</span>
+<span class="tok-nt">pages</span><span class="tok-p">:</span><span class="tok-w"> </span><span class="tok-l tok-l-Scalar tok-l-Scalar-Plain">20</span>
+</code></pre>
+<div class="scroll" tabindex="0" role="region" aria-label="表格"><table>
+<thead>
+<tr>
+<th>层次</th>
+<th>负责什么</th>
+<th>典型反例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解析器</td>
+<td>把文本还原成对象</td>
+<td>少了右花括号</td>
+</tr>
+<tr>
+<td>Schema（模式）</td>
+<td>描述对象的字段、类型、取值限制</td>
+<td>少了 pages 或传来布尔值</td>
+</tr>
+<tr>
+<td>业务校验</td>
+<td>结合本次任务和证据判断能否使用</td>
+<td>当前要 T，却收到 S</td>
+</tr>
+<tr>
+<td>来源核对</td>
+<td>判断材料是否可信且未过期</td>
+<td>昨天的 20 页被当作今天的结果</td>
+</tr>
+</tbody>
+</table></div>
+<p>本章 version 表示接口格式版本，和材料修订号是两回事。表里最后一层需要可信来源和时效记录，三字段练习没有提供这些信息。</p>
+<h2 id="s1">🔵 原理篇 · 把“看着没问题”拆成一组可验证的条件</h2>
+<p>我们明确约定 v1 只接收三个键。任务号为非空白字符串。页数以页为单位，使用大于零的整数字面量，暂不支持空报告。发送者若要表示“还没查到”，应返回独立的失败状态，不能编造页数。</p>
+<pre data-label="文本"><code class="language-text">文本 → 解析并检查重复键 → 对象 → 必需键齐全 → 拒绝多余键
+     → 格式版本与字段类型正确 → 和当前任务匹配 → 交出页数
+</code></pre>
+<p>设收到的键集合为 K，要求的键集合为 R。R 包含于 K 只能证明没漏填。多一个 note 时仍然满足它。严格模式还要 K 包含于 R，两者合起来就是 K = R。分两步检查是为了先告诉读者具体漏了哪个字段。</p>
+<p>有两个容易忽视的反例。第一，Python 中 <code>isinstance(True, int)</code> 为真，若只检查大于零，真值可能冒充一页。第二，重复写两次 pages 时，普通字典构造可能只剩最后一个值。等到字典生成完再数键，已经找不回第一次填的数字。需要在键值对还保留顺序时检查。</p>
+<section id="lab" data-lab="contracts"><div class="titleline"><h2>交互实验</h2>
+        <span>浏览器模拟 · 不执行系统操作</span></div>
+        <div class="controls"><label>场景 <select id="mode"></select></label>
+        <button type="button" id="reset">重置</button>
+        <button type="button" class="primary" id="next">下一步 →</button></div>
+        <div class="path"><span data-node="0"><i>1</i>解码</span><span data-node="1"><i>2</i>结构</span><span data-node="2"><i>3</i>归属</span></div><div id="event" role="status"></div><ol id="history"></ol></section><h2 id="s2">🟡 实践篇 · 先预测，再从仓库根目录运行</h2>
+<p>在终端逐行执行以下命令。第一条运行实验，第二条运行本章的自动测试。</p>
+<pre data-label="终端"><code class="language-bash">python<span class="tok-w"> </span>-B<span class="tok-w"> </span>labs/contracts.py
+python<span class="tok-w"> </span>-B<span class="tok-w"> </span>-m<span class="tok-w"> </span>unittest<span class="tok-w"> </span>discover<span class="tok-w"> </span>-s<span class="tok-w"> </span>tests<span class="tok-w"> </span>-p<span class="tok-w"> </span><span class="tok-s2">&quot;test_contracts.py&quot;</span><span class="tok-w"> </span>-v
+</code></pre>
+<p>程序输出如下，测试应以 <code>OK</code> 结束。</p>
+<pre data-label="文本"><code class="language-text">20
+&#x27;20&#x27; pages
+True pages
+0 pages
+</code></pre>
+<p>首行是可交给后续计算的页数。剩下三行依次展示文字、真值和零被拒绝。这里打印的是解码前用来造样本的 Python 值及出错字段，单引号有助于看出字符串与数字的差异。</p>
+<h3 id="walk">跟着行号读完整程序</h3>
+<p>对照 <a href="#code">实验文件</a>。下面各段来自同一个文件，按行号连续阅读，运行时使用完整文件。</p>
+<h4>第 1–10 行 · 在生成字典前抓住重复值</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">unique</span><span class="tok-p">(</span><span class="tok-n">pairs</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-n">obj</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">value</span> <span class="tok-ow">in</span> <span class="tok-n">pairs</span><span class="tok-p">:</span>
+</span></span><span data-line="7"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-n">obj</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;duplicate &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>        <span class="tok-n">obj</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">value</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">return</span> <span class="tok-n">obj</span>
+</span></span></code></pre>
+<ul>
+<li><strong>1 行</strong>　引入 JSON 标准库。</li>
+<li><strong>4–6 行</strong>　pairs 是对象里保留出现次序的键值对。先建立空字典，逐对取出键和值。</li>
+<li><strong>7–8 行</strong>　第二次遇到同一个键，立刻抛异常并附上字段名。</li>
+<li><strong>9–10 行</strong>　只登记第一次出现的键，最后返回字典。</li>
+</ul>
+<h4>第 13–21 行 · 分别报告解码、缺失和多余</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="13"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">check</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>    <span class="tok-n">data</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">loads</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">object_pairs_hook</span><span class="tok-o">=</span><span class="tok-n">unique</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;object&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">data</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;missing &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">if</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">}:</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;extra field&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>13 行</strong>　raw 是收到的文本，expected 由发起任务的一方提供。</li>
+<li><strong>14 行</strong>　object_pairs_hook 让解析器把键值对交给 unique，嵌套对象也会经过它。</li>
+<li><strong>15–16 行</strong>　JSON 列表可以解析成功，但本接口要求对象。</li>
+<li><strong>17–19 行</strong>　按固定顺序检查三个必需键。使用 in 区分没有填写和填了空值。</li>
+<li><strong>20–21 行</strong>　字典转集合只留下键。多出的字段在这版契约中会被拒绝。</li>
+</ul>
+<h4>第 22–31 行 · 检查具体数值与任务</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="22"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">])</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">])</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">str</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">]</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">():</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">]</span>
+</span></span><span data-line="27"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">pages</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">if</span> <span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">expected</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;wrong task&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="31"><span>    <span class="tok-k">return</span> <span class="tok-n">pages</span>
+</span></span></code></pre>
+<ul>
+<li><strong>22–23 行</strong>　版本必须是整数 1，真值和其他版本都不接受。</li>
+<li><strong>24–25 行</strong>　先判断字符串类型，再检查去掉两端空白后是否仍有内容。这里没有替用户更改原编号。</li>
+<li><strong>26–28 行</strong>　取出页数，用严格类型和正数两道条件，拒绝浮点、布尔和非正数。</li>
+<li><strong>29–31 行</strong>　与外部传入的目标任务做精确比较，通过后只向下游交付页数。</li>
+</ul>
+<h4>第 34–40 行 · 只改一个输入</h4>
+<pre data-label="Python"><code class="language-python"><span data-line="34"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="35"><span>    <span class="tok-k">for</span> <span class="tok-n">item</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">20</span><span class="tok-p">,</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">):</span>
+</span></span><span data-line="36"><span>        <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">(</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">version</span><span class="tok-o">=</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">item</span><span class="tok-p">))</span>
+</span></span><span data-line="37"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="38"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="39"><span>        <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+</span></span><span data-line="40"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-nb">repr</span><span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-p">),</span> <span class="tok-n">error</span><span class="tok-p">)</span>
+</span></span></code></pre>
+<ul>
+<li><strong>34–36 行</strong>　依次替换 pages 的值，先用 dumps 生成真正的 JSON 文本。</li>
+<li><strong>37–38 行</strong>　通过检查就打印返回值。</li>
+<li><strong>39–40 行</strong>　捕获预期的输入错误，使用 repr 展示各个测试值，继续观察下一组。</li>
+</ul>
+<h3 id="project">项目练习 · 做一张退件记录表</h3>
+<p>保存为 <code>reject.py</code>，在仓库根目录运行 <code>python -B reject.py</code>。先为三行输入分别写出你预计看到的字段名。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.contracts</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">check</span>
+
+<span class="tok-n">samples</span> <span class="tok-o">=</span> <span class="tok-p">[</span>
+    <span class="tok-s1">&#39;{&quot;version&quot;:1,&quot;task&quot;:&quot;T&quot;}&#39;</span><span class="tok-p">,</span>
+    <span class="tok-s1">&#39;{&quot;version&quot;:1,&quot;task&quot;:&quot;S&quot;,&quot;pages&quot;:20}&#39;</span><span class="tok-p">,</span>
+    <span class="tok-s1">&#39;{&quot;version&quot;:1,&quot;task&quot;:&quot;T&quot;,&quot;pages&quot;:20,&quot;pages&quot;:25}&#39;</span><span class="tok-p">,</span>
+<span class="tok-p">]</span>
+<span class="tok-k">for</span> <span class="tok-n">raw</span> <span class="tok-ow">in</span> <span class="tok-n">samples</span><span class="tok-p">:</span>
+    <span class="tok-k">try</span><span class="tok-p">:</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">))</span>
+    <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+        <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">error</span><span class="tok-p">)</span>
+</code></pre>
+<p>应依次得到 missing pages、wrong task、duplicate pages。给第一条补入 <code>&quot;pages&quot;:20</code>，注意前面需要逗号。只修第一条时后两条仍应被拒绝。第三条要直接保留原始文本，若先用字典造样本，重复键可能在进入测试前就消失。</p>
+<h2 id="s3">🟠 进阶篇 · 对照成熟校验器再检查一遍</h2>
+<p>阅读 <a href="https://github.com/python-jsonschema/jsonschema/blob/78968204376ecb3a0bf2fc42d08aecfd275729e0/jsonschema/_keywords.py#L289-L321">python-jsonschema 的第 289–321 行</a>。type 委托校验器判断类型，properties 只对已经存在的属性递归，required 单独报告缺失。只写 properties 无法保证对方一定传来 pages。额外键还需显式限制。</p>
+<p>选做实验使用 PyYAML 6.0.3 和 jsonschema 4.23.0。若已有这两个包可直接运行。否则可在联网环境的仓库根目录执行 <code>python -m pip install --target .local/contract-libs PyYAML==6.0.3 jsonschema==4.23.0</code>。把下面程序保存为 <code>schema_demo.py</code>，执行 <code>python -B schema_demo.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">sys</span>
+<span class="tok-n">sys</span><span class="tok-o">.</span><span class="tok-n">path</span><span class="tok-o">.</span><span class="tok-n">insert</span><span class="tok-p">(</span><span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-s2">&quot;.local/contract-libs&quot;</span><span class="tok-p">)</span>
+<span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">yaml</span>
+<span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">jsonschema</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">Draft202012Validator</span>
+
+<span class="tok-n">schema</span> <span class="tok-o">=</span> <span class="tok-p">{</span>
+    <span class="tok-s2">&quot;type&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;object&quot;</span><span class="tok-p">,</span>
+    <span class="tok-s2">&quot;properties&quot;</span><span class="tok-p">:</span> <span class="tok-p">{</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">:</span> <span class="tok-p">{</span><span class="tok-s2">&quot;const&quot;</span><span class="tok-p">:</span> <span class="tok-mi">1</span><span class="tok-p">},</span> <span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-p">{</span><span class="tok-s2">&quot;type&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;string&quot;</span><span class="tok-p">},</span>
+                   <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">:</span> <span class="tok-p">{</span><span class="tok-s2">&quot;type&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;integer&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;minimum&quot;</span><span class="tok-p">:</span> <span class="tok-mi">1</span><span class="tok-p">}},</span>
+    <span class="tok-s2">&quot;required&quot;</span><span class="tok-p">:</span> <span class="tok-p">[</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">],</span>
+    <span class="tok-s2">&quot;additionalProperties&quot;</span><span class="tok-p">:</span> <span class="tok-kc">False</span><span class="tok-p">,</span>
+<span class="tok-p">}</span>
+<span class="tok-n">validator</span> <span class="tok-o">=</span> <span class="tok-n">Draft202012Validator</span><span class="tok-p">(</span><span class="tok-n">schema</span><span class="tok-p">)</span>
+<span class="tok-n">item</span> <span class="tok-o">=</span> <span class="tok-n">yaml</span><span class="tok-o">.</span><span class="tok-n">safe_load</span><span class="tok-p">(</span><span class="tok-s1">&#39;version: 1</span><span class="tok-se">\n</span><span class="tok-s1">task: &quot;T&quot;</span><span class="tok-se">\n</span><span class="tok-s1">pages: 20&#39;</span><span class="tok-p">)</span>
+<span class="tok-k">for</span> <span class="tok-n">data</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-p">,</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;S&quot;</span><span class="tok-p">),</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mf">20.0</span><span class="tok-p">),</span> <span class="tok-p">{</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">}):</span>
+    <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">validator</span><span class="tok-o">.</span><span class="tok-n">is_valid</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">))</span>
+</code></pre>
+<p>输出依次为 True、True、True、False。第二个通过说明结构检查没有拿到当前任务。第三个通过是因为 JSON Schema 以数学值判断整数，20.0 没有小数部分，本课的 Python 接口另有更严格的输入表示要求。选做程序只读给定的 YAML 样本，没有实现重复键策略。</p>
+<p>执行 <code>python -B -m pdb labs/contracts.py</code>，输入 <code>b 27</code>、<code>c</code>、<code>p (pages, type(pages))</code>。再交替输入 <code>c</code> 和打印命令，观察字符串、布尔值分别在哪轮出现。用 <code>q</code> 退出。</p>
+<h2 id="s4">🔴 架构篇 · 严格拒绝还是允许新字段</h2>
+<p>如果收发两端一起发布，严格模式能及时发现字段拼错。若十个独立客户端需要逐步升级，先部署能识别 v1 和 v2 的接收端，再逐步切换发送者。以 1000 条请求为例，若 70 条带了新字段而接收端仍只支持严格 v1，单这一项就可能让 70 ÷ 1000 = 7% 的请求被拒绝。分版本监控分母，避免总量掩盖某一端的问题。</p>
+<p>复杂嵌套结构优先采用成熟的 Schema 校验器并复用实例。限制输入大小和深度，解析后由工具接入层核对来源、版本、归属和有效期。出错时返回可定位的字段与原因，日志避免保存整个请求。出现大面积不兼容时先切回旧发送格式，保留两版样本作为回归用例。</p>
+<h2 id="s5">自测、面试与交付</h2>
+<ul>
+<li><strong>L1</strong>　JSON、YAML 与 Schema 各自负责什么？</li>
+<li><strong>L2</strong>　为什么只验证必需键仍可能接受拼错的额外字段？</li>
+<li><strong>L3</strong>　为缺字段、页数为真值和任务号不符各写一个断言。</li>
+<li><strong>L4</strong>　为何构造一个含重复键的 Python 字典，测试却没有报重复？</li>
+<li><strong>L5</strong>　要增加可选字段 lang，接收端和发送端该按什么顺序上线？</li>
+</ul>
+<p><a href="contracts-answers.html">本章参考答案</a> · <a href="#code">实验源码</a> · <a href="#test">自动测试</a> · <a href="map.html">课程地图</a></p>
+<details id="code"><summary>完整程序 · labs</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+</span></span><span data-line="2"><span>
+</span></span><span data-line="3"><span>
+</span></span><span data-line="4"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">unique</span><span class="tok-p">(</span><span class="tok-n">pairs</span><span class="tok-p">):</span>
+</span></span><span data-line="5"><span>    <span class="tok-n">obj</span> <span class="tok-o">=</span> <span class="tok-p">{}</span>
+</span></span><span data-line="6"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span><span class="tok-p">,</span> <span class="tok-n">value</span> <span class="tok-ow">in</span> <span class="tok-n">pairs</span><span class="tok-p">:</span>
+</span></span><span data-line="7"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-n">obj</span><span class="tok-p">:</span>
+</span></span><span data-line="8"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;duplicate &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>        <span class="tok-n">obj</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span> <span class="tok-o">=</span> <span class="tok-n">value</span>
+</span></span><span data-line="10"><span>    <span class="tok-k">return</span> <span class="tok-n">obj</span>
+</span></span><span data-line="11"><span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span><span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">check</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">expected</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>    <span class="tok-n">data</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">loads</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">object_pairs_hook</span><span class="tok-o">=</span><span class="tok-n">unique</span><span class="tok-p">)</span>
+</span></span><span data-line="15"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">dict</span><span class="tok-p">:</span>
+</span></span><span data-line="16"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;object&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="17"><span>    <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>        <span class="tok-k">if</span> <span class="tok-n">key</span> <span class="tok-ow">not</span> <span class="tok-ow">in</span> <span class="tok-n">data</span><span class="tok-p">:</span>
+</span></span><span data-line="19"><span>            <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;missing &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">)</span>
+</span></span><span data-line="20"><span>    <span class="tok-k">if</span> <span class="tok-nb">set</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">)</span> <span class="tok-o">!=</span> <span class="tok-p">{</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;task&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">}:</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;extra field&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="22"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">])</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-mi">1</span><span class="tok-p">:</span>
+</span></span><span data-line="23"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">])</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">str</span> <span class="tok-ow">or</span> <span class="tok-ow">not</span> <span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">]</span><span class="tok-o">.</span><span class="tok-n">strip</span><span class="tok-p">():</span>
+</span></span><span data-line="25"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="26"><span>    <span class="tok-n">pages</span> <span class="tok-o">=</span> <span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">]</span>
+</span></span><span data-line="27"><span>    <span class="tok-k">if</span> <span class="tok-nb">type</span><span class="tok-p">(</span><span class="tok-n">pages</span><span class="tok-p">)</span> <span class="tok-ow">is</span> <span class="tok-ow">not</span> <span class="tok-nb">int</span> <span class="tok-ow">or</span> <span class="tok-n">pages</span> <span class="tok-o">&lt;=</span> <span class="tok-mi">0</span><span class="tok-p">:</span>
+</span></span><span data-line="28"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="29"><span>    <span class="tok-k">if</span> <span class="tok-n">data</span><span class="tok-p">[</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">]</span> <span class="tok-o">!=</span> <span class="tok-n">expected</span><span class="tok-p">:</span>
+</span></span><span data-line="30"><span>        <span class="tok-k">raise</span> <span class="tok-ne">ValueError</span><span class="tok-p">(</span><span class="tok-s2">&quot;wrong task&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="31"><span>    <span class="tok-k">return</span> <span class="tok-n">pages</span>
+</span></span><span data-line="32"><span>
+</span></span><span data-line="33"><span>
+</span></span><span data-line="34"><span><span class="tok-k">if</span> <span class="tok-vm">__name__</span> <span class="tok-o">==</span> <span class="tok-s2">&quot;__main__&quot;</span><span class="tok-p">:</span>
+</span></span><span data-line="35"><span>    <span class="tok-k">for</span> <span class="tok-n">item</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-mi">20</span><span class="tok-p">,</span> <span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">):</span>
+</span></span><span data-line="36"><span>        <span class="tok-n">text</span> <span class="tok-o">=</span> <span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">(</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">version</span><span class="tok-o">=</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">item</span><span class="tok-p">))</span>
+</span></span><span data-line="37"><span>        <span class="tok-k">try</span><span class="tok-p">:</span>
+</span></span><span data-line="38"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">text</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">))</span>
+</span></span><span data-line="39"><span>        <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+</span></span><span data-line="40"><span>            <span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-nb">repr</span><span class="tok-p">(</span><span class="tok-n">item</span><span class="tok-p">),</span> <span class="tok-n">error</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><details id="test"><summary>自动测试 · tests</summary><pre data-label="Python"><code class="language-python"><span data-line="1"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">json</span>
+</span></span><span data-line="2"><span><span class="tok-kn">import</span><span class="tok-w"> </span><span class="tok-nn">unittest</span>
+</span></span><span data-line="3"><span><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.contracts</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">check</span>
+</span></span><span data-line="4"><span>
+</span></span><span data-line="5"><span>
+</span></span><span data-line="6"><span><span class="tok-k">class</span><span class="tok-w"> </span><span class="tok-nc">ContractTests</span><span class="tok-p">(</span><span class="tok-n">unittest</span><span class="tok-o">.</span><span class="tok-n">TestCase</span><span class="tok-p">):</span>
+</span></span><span data-line="7"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">setUp</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="8"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">item</span> <span class="tok-o">=</span> <span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-n">version</span><span class="tok-o">=</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-n">task</span><span class="tok-o">=</span><span class="tok-s2">&quot;T&quot;</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-mi">20</span><span class="tok-p">)</span>
+</span></span><span data-line="9"><span>
+</span></span><span data-line="10"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_valid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="11"><span>        <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertEqual</span><span class="tok-p">(</span><span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">item</span><span class="tok-p">),</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">),</span> <span class="tok-mi">20</span><span class="tok-p">)</span>
+</span></span><span data-line="12"><span>
+</span></span><span data-line="13"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_missing</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="14"><span>        <span class="tok-k">for</span> <span class="tok-n">key</span> <span class="tok-ow">in</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">item</span><span class="tok-p">:</span>
+</span></span><span data-line="15"><span>            <span class="tok-n">other</span> <span class="tok-o">=</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">item</span><span class="tok-o">.</span><span class="tok-n">copy</span><span class="tok-p">()</span>
+</span></span><span data-line="16"><span>            <span class="tok-k">del</span> <span class="tok-n">other</span><span class="tok-p">[</span><span class="tok-n">key</span><span class="tok-p">]</span>
+</span></span><span data-line="17"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;missing &quot;</span> <span class="tok-o">+</span> <span class="tok-n">key</span><span class="tok-p">):</span>
+</span></span><span data-line="18"><span>                <span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">(</span><span class="tok-n">other</span><span class="tok-p">),</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="19"><span>
+</span></span><span data-line="20"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_type</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="21"><span>        <span class="tok-k">for</span> <span class="tok-n">pages</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;20&quot;</span><span class="tok-p">,</span> <span class="tok-kc">True</span><span class="tok-p">,</span> <span class="tok-mf">20.0</span><span class="tok-p">,</span> <span class="tok-mi">0</span><span class="tok-p">,</span> <span class="tok-o">-</span><span class="tok-mi">1</span><span class="tok-p">,</span> <span class="tok-kc">None</span><span class="tok-p">):</span>
+</span></span><span data-line="22"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="23"><span>                <span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">(</span><span class="tok-nb">dict</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">item</span><span class="tok-p">,</span> <span class="tok-n">pages</span><span class="tok-o">=</span><span class="tok-n">pages</span><span class="tok-p">)),</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="24"><span>
+</span></span><span data-line="25"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_scope</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="26"><span>        <span class="tok-k">for</span> <span class="tok-n">patch</span><span class="tok-p">,</span> <span class="tok-n">reason</span> <span class="tok-ow">in</span> <span class="tok-p">[({</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot;S&quot;</span><span class="tok-p">},</span> <span class="tok-s2">&quot;wrong task&quot;</span><span class="tok-p">),</span> <span class="tok-p">({</span><span class="tok-s2">&quot;task&quot;</span><span class="tok-p">:</span> <span class="tok-s2">&quot; &quot;</span><span class="tok-p">},</span> <span class="tok-s2">&quot;task&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="27"><span>                              <span class="tok-p">({</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">:</span> <span class="tok-kc">True</span><span class="tok-p">},</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">),</span> <span class="tok-p">({</span><span class="tok-s2">&quot;version&quot;</span><span class="tok-p">:</span> <span class="tok-mi">2</span><span class="tok-p">},</span> <span class="tok-s2">&quot;version&quot;</span><span class="tok-p">),</span>
+</span></span><span data-line="28"><span>                              <span class="tok-p">({</span><span class="tok-s2">&quot;note&quot;</span><span class="tok-p">:</span> <span class="tok-mi">2</span><span class="tok-p">},</span> <span class="tok-s2">&quot;extra field&quot;</span><span class="tok-p">)]:</span>
+</span></span><span data-line="29"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-n">reason</span><span class="tok-p">):</span>
+</span></span><span data-line="30"><span>                <span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">json</span><span class="tok-o">.</span><span class="tok-n">dumps</span><span class="tok-p">({</span><span class="tok-o">**</span><span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">item</span><span class="tok-p">,</span> <span class="tok-o">**</span><span class="tok-n">patch</span><span class="tok-p">}),</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="31"><span>
+</span></span><span data-line="32"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_duplicate</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="33"><span>        <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaisesRegex</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">,</span> <span class="tok-s2">&quot;duplicate pages&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="34"><span>            <span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-s1">&#39;{&quot;version&quot;:1,&quot;task&quot;:&quot;T&quot;,&quot;pages&quot;:20,&quot;pages&quot;:25}&#39;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span>
+</span></span><span data-line="35"><span>
+</span></span><span data-line="36"><span>    <span class="tok-k">def</span><span class="tok-w"> </span><span class="tok-nf">test_invalid</span><span class="tok-p">(</span><span class="tok-bp">self</span><span class="tok-p">):</span>
+</span></span><span data-line="37"><span>        <span class="tok-k">for</span> <span class="tok-n">raw</span> <span class="tok-ow">in</span> <span class="tok-p">(</span><span class="tok-s2">&quot;[]&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;{&quot;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;null&quot;</span><span class="tok-p">):</span>
+</span></span><span data-line="38"><span>            <span class="tok-k">with</span> <span class="tok-bp">self</span><span class="tok-o">.</span><span class="tok-n">assertRaises</span><span class="tok-p">(</span><span class="tok-ne">ValueError</span><span class="tok-p">):</span>
+</span></span><span data-line="39"><span>                <span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span>
+</span></span></code></pre>
+</details><a class="primary" href="transactions.html">下一课 →</a></article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>

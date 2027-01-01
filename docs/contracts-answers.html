@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 07 章参考答案 · Agent Engineering</title>
+<link rel="stylesheet" href="style.css"><script src="search.js" defer></script>
+<script src="app.js" defer></script></head>
+<body><a class="skip" href="#main">跳到正文</a><header><div class="bar">
+<a class="brand" href="index.html"><span aria-hidden="true">∴</span> Agent Engineering</a>
+<nav aria-label="主导航"><a href="map.html">课程地图</a><a href="research.html">源码研究</a>
+<a href="https://github.com/ocean-wt/Agent-Engineering">GitHub ↗</a></nav>
+<search><input id="q" aria-label="搜索教材" placeholder="搜索教材  /" type="search" autocomplete="off">
+<div id="results" hidden></div></search>
+<button class="theme" type="button" aria-label="切换明暗模式">◐</button>
+</div></header><main id="main"><div class="layout"><aside><nav aria-label="课程导航"><a href="index.html">← 返回首页</a><strong>本页目录</strong><a href="#s0">L1 · 解释</a><a href="#s1">L2 · 推导</a><a href="#s2">L3 · 动手</a><a href="#s3">L4 · 排错</a><a href="#s4">L5 · 设计</a><a href="#s5">独立核对程序</a>
+    <strong>已上线章节</strong><div class="chapter-list"><a href="process.html" >00　计算机和进程</a><a href="paths.html" >01　Linux 与路径</a><a href="records.html" >02　Python 基础</a><a href="versions.html" >03　Git 与 GitHub</a><a href="backlog.html" >04　数据结构与算法</a><a href="concurrency.html" >05　并发基础</a><a href="http_api.html" >06　网络与 API</a><a href="contracts.html" aria-current=page>07　数据契约</a><a href="transactions.html" >08　数据库与事务</a><a href="loop.html" >14　任务循环</a><a href="recovery.html" >31　断点恢复</a><a href="sandbox.html" >47　沙箱执行</a><a href="planning.html" >15　规划与任务图</a><a href="events.html" >32　会话与事件系统</a><a href="contexts.html" >48　云端浏览器</a><a href="scheduler.html" >16　Worker 与并发调度</a><a href="leases.html" >33　Worker 与工具编排</a><a href="focus.html" >49　虚拟桌面与移动环境</a><a href="team.html" >17　多 Agent 编排</a><a href="handoff.html" >34　上下文与执行交接</a><a href="access.html" >50　文件系统和网络</a></div></nav></aside>
+    <article><h1>第 07 章参考答案</h1>
+<h2 id="s0">L1 · 解释</h2>
+<p>JSON 与 YAML 表示数据，Schema 描述可接受的结构。当前任务是否匹配还需要外部业务信息。</p>
+<h2 id="s1">L2 · 推导</h2>
+<p>检查必需键只保证它们都出现。若已有全部必需键又多了拼错的键，需要额外限制才能拒绝。</p>
+<h2 id="s2">L3 · 动手</h2>
+<p>核对程序用三份文本分别触发 missing pages、pages 和 wrong task。</p>
+<h2 id="s3">L4 · 排错</h2>
+<p>字典中相同的键只占一个位置，先构造字典会丢掉旧值。直接传原始文本，在构造对象时检查重复键。</p>
+<h2 id="s4">L5 · 设计</h2>
+<p>先更新接收端并验证新旧样本，再逐步让发送端增加字段。严格 v1 仍在线时可协商版本或维持旧格式，拒绝率异常时撤回新发送。</p>
+<h2 id="s5">独立核对程序</h2>
+<p>把下面的代码保存为仓库根目录的 <code>check_contracts.py</code>，执行 <code>python -B check_contracts.py</code>。</p>
+<pre data-label="Python"><code class="language-python"><span class="tok-kn">from</span><span class="tok-w"> </span><span class="tok-nn">labs.contracts</span><span class="tok-w"> </span><span class="tok-kn">import</span> <span class="tok-n">check</span>
+
+<span class="tok-n">cases</span> <span class="tok-o">=</span> <span class="tok-p">[</span>
+    <span class="tok-p">(</span><span class="tok-s1">&#39;{&quot;version&quot;:1,&quot;task&quot;:&quot;T&quot;}&#39;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;missing pages&quot;</span><span class="tok-p">),</span>
+    <span class="tok-p">(</span><span class="tok-s1">&#39;{&quot;version&quot;:1,&quot;task&quot;:&quot;T&quot;,&quot;pages&quot;:true}&#39;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;pages&quot;</span><span class="tok-p">),</span>
+    <span class="tok-p">(</span><span class="tok-s1">&#39;{&quot;version&quot;:1,&quot;task&quot;:&quot;S&quot;,&quot;pages&quot;:20}&#39;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;wrong task&quot;</span><span class="tok-p">),</span>
+<span class="tok-p">]</span>
+<span class="tok-k">for</span> <span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-n">reason</span> <span class="tok-ow">in</span> <span class="tok-n">cases</span><span class="tok-p">:</span>
+    <span class="tok-k">try</span><span class="tok-p">:</span>
+        <span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-n">raw</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span>
+    <span class="tok-k">except</span> <span class="tok-ne">ValueError</span> <span class="tok-k">as</span> <span class="tok-n">error</span><span class="tok-p">:</span>
+        <span class="tok-k">assert</span> <span class="tok-nb">str</span><span class="tok-p">(</span><span class="tok-n">error</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-n">reason</span>
+    <span class="tok-k">else</span><span class="tok-p">:</span>
+        <span class="tok-k">raise</span> <span class="tok-ne">AssertionError</span><span class="tok-p">(</span><span class="tok-s2">&quot;accepted invalid input&quot;</span><span class="tok-p">)</span>
+<span class="tok-k">assert</span> <span class="tok-n">check</span><span class="tok-p">(</span><span class="tok-s1">&#39;{&quot;task&quot;:&quot;T&quot;,&quot;pages&quot;:25,&quot;version&quot;:1}&#39;</span><span class="tok-p">,</span> <span class="tok-s2">&quot;T&quot;</span><span class="tok-p">)</span> <span class="tok-o">==</span> <span class="tok-mi">25</span>
+<span class="tok-nb">print</span><span class="tok-p">(</span><span class="tok-s2">&quot;contract checked&quot;</span><span class="tok-p">)</span>
+</code></pre>
+<p>正常样本故意交换了字段顺序，检查规则仍应成立。漏掉异常时 else 分支会让测试失败。</p>
+<p><a href="contracts.html">返回题目</a></p>
+</article></div></main>
+<footer>Agent Engineering　 /　 个人智能体系统工程　 ·　 自学版 <a href="#main">返回顶部 ↑</a></footer>
+</body></html>
