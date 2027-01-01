@@ -45,6 +45,13 @@ class RecoveryTests(unittest.TestCase):
             save(self.path, pages=21)
         self.assertEqual(save(self.path, task="other", pages=21)[0], "created")
 
+    def test_task_versions(self):
+        self.assertEqual(save(self.path, task="r1", pages=25), ("created", "pages=25"))
+        self.assertEqual(save(self.path, task="r2", pages=20), ("created", "pages=20"))
+        with self.assertRaisesRegex(ValueError, "changed input"):
+            save(self.path, task="r1", pages=20)
+        self.assertEqual(save(self.path, task="r1", pages=25), ("reused", "pages=25"))
+
     def test_concurrent(self):
         cmd = [sys.executable, "labs/recovery.py", "--db", str(self.path)]
         children = [subprocess.Popen(cmd, stdout=subprocess.PIPE) for _ in range(2)]
